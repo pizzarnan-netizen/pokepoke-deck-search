@@ -318,7 +318,7 @@ function rankingHtml() {
         </div>
       </div>
       <div class="win-cell">
-        <span class="win-pct">${pct1(mainPct)}</span>${S.tab !== 'share' && (games < 30 || (deck.count || 0) <= 20) ? '<span class="badge-ref">参考値</span>' : ''}
+        <div class="win-head">${S.tab !== 'share' && (games < 30 || (deck.count || 0) <= 20) ? '<span class="badge-ref">参考値</span>' : ''}<span class="win-pct">${pct1(mainPct)}</span></div>
         ${barHtml}
         <div class="win-record">${num(deck.mw)}勝 ${num(deck.ml)}敗 ${num(deck.md)}分</div>
       </div>
@@ -621,7 +621,7 @@ function matchupHtml(deck) {
         <div class="deck-sub"><span>使用率 <b>${pct1(opp.sharePct)}</b></span><span>${games}戦</span></div>
       </div>
       <div class="win-cell">
-        <span class="win-pct">${pct1(rate)}</span>${games < 10 ? '<span class="badge-ref">参考値</span>' : ''}
+        <div class="win-head">${games < 10 ? '<span class="badge-ref">参考値</span>' : ''}<span class="win-pct">${pct1(rate)}</span></div>
         ${winBarHtml(rate ?? 0)}
         <div class="win-record">${m.w}勝 ${m.l}敗 ${m.d}分</div>
       </div>
