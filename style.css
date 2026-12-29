@@ -103,7 +103,7 @@ select.env-btn option{background:var(--surface);color:var(--text)}
 .deck-sub b{color:var(--text);font-weight:600}
 .win-cell{flex:none;width:108px;text-align:right}
 .win-pct{font-weight:700;font-size:16px}
-.win-head{display:flex;justify-content:flex-end;align-items:center;gap:4px;min-height:22px}
+.win-head{display:flex;justify-content:space-between;align-items:center;gap:4px;min-height:22px}
 .badge-ref{
   display:inline-block;flex:none;white-space:nowrap;background:var(--warn);color:#231a00;font-size:9px;font-weight:700;
   border-radius:4px;padding:1px 3px;margin-left:4px;vertical-align:2px;
