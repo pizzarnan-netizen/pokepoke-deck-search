@@ -1086,7 +1086,7 @@ async function init() {
 if (typeof document !== 'undefined' && document.getElementById && document.getElementById('topbar')) {
   init();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   }
 }
 if (typeof module !== 'undefined' && module.exports) {

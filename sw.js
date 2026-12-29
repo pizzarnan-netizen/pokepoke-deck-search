@@ -3,7 +3,7 @@
    - 静的ファイル: cache-first（更新時は CACHE_VERSION を上げる）
    - data/*.json: network-first（失敗時はキャッシュ）
    - カード画像（外部）: cache-first のランタイムキャッシュ */
-const CACHE_VERSION = 'v6';
+const CACHE_VERSION = 'v7';
 const STATIC_CACHE = 'pokepoke-static-' + CACHE_VERSION;
 const DATA_CACHE = 'pokepoke-data-' + CACHE_VERSION;
 const IMAGE_CACHE = 'pokepoke-images-' + CACHE_VERSION;
@@ -15,14 +15,14 @@ const STATIC_FILES = [
   './manifest.webmanifest',
   './assets/icon-192.png',
   './assets/icon-512.png',
-  './assets/energy-grass.svg',
-  './assets/energy-fire.svg',
-  './assets/energy-water.svg',
-  './assets/energy-lightning.svg',
-  './assets/energy-psychic.svg',
-  './assets/energy-fighting.svg',
-  './assets/energy-darkness.svg',
-  './assets/energy-metal.svg',
+  './assets/energy-grass.png',
+  './assets/energy-fire.png',
+  './assets/energy-water.png',
+  './assets/energy-lightning.png',
+  './assets/energy-psychic.png',
+  './assets/energy-fighting.png',
+  './assets/energy-darkness.png',
+  './assets/energy-metal.png',
 ];
 
 self.addEventListener('install', event => {
@@ -81,20 +81,18 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // 同一オリジンの静的ファイル: cache-first、なければネットワーク
+  // 同一オリジンの静的ファイル: network-first（更新をすぐ反映）、失敗時はキャッシュ
   event.respondWith(
-    caches.match(req, { ignoreSearch: true }).then(hit => {
+    fetch(req).then(res => {
+      if (res.ok) {
+        const copy = res.clone();
+        caches.open(STATIC_CACHE).then(cache => cache.put(req, copy));
+      }
+      return res;
+    }).catch(() => caches.match(req, { ignoreSearch: true }).then(hit => {
       if (hit) return hit;
-      return fetch(req).then(res => {
-        if (res.ok) {
-          const copy = res.clone();
-          caches.open(STATIC_CACHE).then(cache => cache.put(req, copy));
-        }
-        return res;
-      }).catch(() => {
-        if (req.mode === 'navigate') return caches.match('./index.html');
-        throw new Error('offline');
-      });
-    })
+      if (req.mode === 'navigate') return caches.match('./index.html');
+      throw new Error('offline');
+    }))
   );
 });
