@@ -293,3 +293,19 @@ table.matrix{border-collapse:separate;border-spacing:0;width:100%;table-layout:f
 .matrix-extra-row .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .matrix-extra-row .sh{color:var(--muted);font-size:12px}
 .matrix-extra-row .none-label{padding:8px 0;color:var(--muted)}
+
+.card-img img{opacity:0;transition:opacity .25s ease}
+.card-img img.loaded{opacity:1}
+button{-webkit-tap-highlight-color:transparent}
+.deck-row:active,.matrix-extra-row:active,.cand-row .add-btn:active,.stepper button:active{transform:scale(.985)}
+.deck-row,.matrix-extra-row{transition:transform .08s ease,background .12s ease}
+.matrix-jump{display:block;width:100%;margin:0 0 8px;padding:9px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:var(--radius);font-size:13px;font-weight:700}
+.matrix-jump:active{background:var(--surface2)}
+.skeleton{padding:6px 2px}
+.sk-row{display:flex;gap:12px;align-items:center;padding:10px 2px;border-bottom:1px solid var(--border)}
+.sk-card{width:52px;height:72px;border-radius:6px;background:var(--surface2);animation:sk-pulse 1.2s ease-in-out infinite}
+.sk-lines{flex:1}
+.sk-line{height:14px;border-radius:4px;background:var(--surface2);margin:6px 0;animation:sk-pulse 1.2s ease-in-out infinite}
+.sk-line.w60{width:60%}.sk-line.w40{width:40%}
+.sk-num{width:56px;height:20px;border-radius:4px;background:var(--surface2);animation:sk-pulse 1.2s ease-in-out infinite}
+@keyframes sk-pulse{0%,100%{opacity:.45}50%{opacity:1}}

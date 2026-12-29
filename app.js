@@ -76,7 +76,7 @@ function cardImgHtml(card, cls, zoomable) {
   const src = card.imageJp || card.imageEn || '';
   const fb = (card.imageJp && card.imageEn) ? card.imageEn : '';
   const inner = src
-    ? `<img src="${esc(src)}" ${fb ? `data-fallback="${esc(fb)}"` : ''} data-name="${esc(card.nameJp || card.nameEn || '')}" alt="${esc(card.nameJp || card.nameEn || '')}" loading="lazy">`
+    ? `<img src="${esc(src)}" ${fb ? `data-fallback="${esc(fb)}"` : ''} data-name="${esc(card.nameJp || card.nameEn || '')}" alt="${esc(card.nameJp || card.nameEn || '')}" loading="lazy" onload="this.classList.add('loaded')">`
     : `<div class="card-tile">${esc(card.nameJp || card.nameEn || '?')}</div>`;
   return `<div class="card-img ${cls || ''}" ${zoomable ? `data-zoom="${esc(id)}" role="button" aria-label="${esc(card.nameJp || '')}を拡大"` : ''}>${inner}</div>`;
 }
@@ -275,6 +275,7 @@ function detailHeaderHtml() {
     `<div class="stat-box"><div class="lab">勝率${games < 30 || (deck.count || 0) < 20 ? '<span class="badge-ref">参考値</span>' : ''}</div><div class="val">${pct1(deck.winPct)}</div><div class="rk">${winRank}位</div></div>` +
     `<div class="stat-box"><div class="lab">環境期待勝率${games < 30 || (deck.count || 0) < 20 ? '<span class="badge-ref">参考値</span>' : ''}</div><div class="val">${pct1(deck._exp)}</div><div class="rk">${expRank}位</div></div>` +
     '</div>';
+  h += '<button class="matrix-jump" data-action="matrix-jump">このデッキでマトリクスを見る</button>';
   h += tabRowHtml([
     { key: '', label: '‹ 戻る', action: 'back', cls: 'back' },
     { key: 'build', label: '構築・入れ替え候補', action: 'detail-tab', active: S.detailTab === 'build' },
@@ -660,7 +661,7 @@ function render() {
   $('#bottombar').innerHTML = bottomBarHtml();
   const main = $('#main');
   if (S.loading) {
-    main.innerHTML = '<div class="loading"><div class="spinner"></div>読み込み中…</div>';
+    main.innerHTML = '<div class="skeleton">' + '<div class="sk-row"><div class="sk-card"></div><div class="sk-lines"><div class="sk-line w60"></div><div class="sk-line w40"></div></div><div class="sk-num"></div></div>'.repeat(8) + '</div>';
   } else if (S.view === 'detail' && S.snap) {
     renderDetailBody();
   } else {
@@ -753,6 +754,14 @@ document.addEventListener('click', e => {
     case 'clear-cand': S.candQuery = ''; renderDetailBody(); break;
     case 'close-zoom': S.zoom = null; renderZoom(); break;
     case 'save-qr': saveQrPng(); break;
+    case 'matrix-jump': {
+      if (!deck) break;
+      const top10 = S.snap._sorted.share.slice(0, 10).some(d => d.key === deck.key);
+      S.matrixExtra = top10 ? '' : deck.key;
+      S.matrixSel = null; S.view = 'ranking'; S.tab = 'matrix';
+      render(); window.scrollTo(0, 0);
+      break;
+    }
     case 'matrix-extra-toggle': S.matrixExtraOpen = !S.matrixExtraOpen; $('#main').innerHTML = rankingHtml(); break;
     case 'matrix-extra-pick': S.matrixExtra = actEl.dataset.key || ''; S.matrixExtraOpen = false; S.matrixSel = null; $('#main').innerHTML = rankingHtml(); break;
     case 'close-qr': { const a = $('#qr-area'); if (a) a.innerHTML = ''; break; }
