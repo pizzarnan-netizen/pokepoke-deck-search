@@ -81,6 +81,14 @@
         "Lugia ex",
         "Milotic ex"
       ]
+    },
+    "Eelektross Eelektross Mega ex": {
+      "nameJp": "メガシビルドンex+ピチュー",
+      "face": [
+        "Mega Eelektross ex",
+        "Pichu",
+        "Eelektross"
+      ]
     }
   }
 }
