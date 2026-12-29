@@ -280,3 +280,16 @@ table.matrix{border-collapse:separate;border-spacing:0;width:100%;table-layout:f
 .matrix-extra select{flex:1;min-width:0;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px;font-size:14px}
 .matrix th.extra,.matrix tr.extra-row th.row-head{background:#2a2413}
 .matrix tr.extra-row td.cell{border-color:#6b5a1e}
+
+.matrix-extra-btn{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:14px;text-align:left}
+.matrix-extra-btn .face .main{width:26px;height:36px}
+.matrix-extra-btn .face .sub{width:19px;height:27px}
+.matrix-extra-btn .chev{margin-left:auto;color:var(--muted)}
+.matrix-extra-list{max-height:46vh;overflow-y:auto;border:1px solid var(--border);border-radius:8px;margin:6px 2px 0;background:var(--surface)}
+.matrix-extra-row{display:flex;align-items:center;gap:10px;width:100%;padding:6px 10px;background:none;border:none;border-bottom:1px solid var(--border);color:var(--text);font-size:14px;text-align:left}
+.matrix-extra-row.sel{background:var(--surface2)}
+.matrix-extra-row .face .main{width:30px;height:42px}
+.matrix-extra-row .face .sub{width:22px;height:31px}
+.matrix-extra-row .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.matrix-extra-row .sh{color:var(--muted);font-size:12px}
+.matrix-extra-row .none-label{padding:8px 0;color:var(--muted)}

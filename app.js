@@ -35,6 +35,7 @@ const S = {
   candQuery: '',
   matrixSel: null,      // {row, col}
   matrixExtra: '',      // 11行目・11列目に入れるデッキkey
+  matrixExtraOpen: false,
   zoom: null,           // {card}
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
@@ -365,9 +366,16 @@ function matrixHtml() {
   const top = S.snap._sorted.share.slice(0, 10);
   const extra = S.matrixExtra ? S.snap._byKey.get(S.matrixExtra) : null;
   const cols = extra ? [...top, extra] : top;
-  let bar = '<div class="matrix-extra"><label>デッキ追加</label><select id="matrix-extra-select"><option value="">なし</option>' +
-    S.snap._sorted.share.slice(10).map(d => `<option value="${esc(d.key)}" ${S.matrixExtra === d.key ? 'selected' : ''}>${esc(d.nameJp || d.nameEn)}（${pct1(d.sharePct)}）</option>`).join('') +
-    '</select></div><div class="matrix-bar" id="matrix-bar">';
+  let bar = '<div class="matrix-extra"><label>デッキ追加</label>' +
+    `<button class="matrix-extra-btn" data-action="matrix-extra-toggle">${extra ? faceHtml(extra, false) + '<span>' + esc(extra.nameJp || extra.nameEn) + '</span>' : '<span>なし</span>'}<span class="chev">▾</span></button></div>`;
+  if (S.matrixExtraOpen) {
+    bar += '<div class="matrix-extra-list">' +
+      `<button class="matrix-extra-row" data-action="matrix-extra-pick" data-key=""><span class="none-label">なし</span></button>` +
+      S.snap._sorted.share.slice(10).map(d =>
+        `<button class="matrix-extra-row ${S.matrixExtra === d.key ? 'sel' : ''}" data-action="matrix-extra-pick" data-key="${esc(d.key)}">${faceHtml(d, false)}<span class="nm">${esc(d.nameJp || d.nameEn)}</span><span class="sh">${pct1(d.sharePct)}</span></button>`).join('') +
+      '</div>';
+  }
+  bar += '<div class="matrix-bar" id="matrix-bar">';
   if (S.matrixSel) {
     const row = S.snap._byKey.get(S.matrixSel.row);
     const col = S.snap._byKey.get(S.matrixSel.col);
@@ -745,6 +753,8 @@ document.addEventListener('click', e => {
     case 'clear-cand': S.candQuery = ''; renderDetailBody(); break;
     case 'close-zoom': S.zoom = null; renderZoom(); break;
     case 'save-qr': saveQrPng(); break;
+    case 'matrix-extra-toggle': S.matrixExtraOpen = !S.matrixExtraOpen; $('#main').innerHTML = rankingHtml(); break;
+    case 'matrix-extra-pick': S.matrixExtra = actEl.dataset.key || ''; S.matrixExtraOpen = false; S.matrixSel = null; $('#main').innerHTML = rankingHtml(); break;
     case 'close-qr': { const a = $('#qr-area'); if (a) a.innerHTML = ''; break; }
     default: break;
   }
