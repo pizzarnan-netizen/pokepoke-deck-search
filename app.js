@@ -366,7 +366,7 @@ function matrixHtml() {
   const extra = S.matrixExtra ? S.snap._byKey.get(S.matrixExtra) : null;
   const cols = extra ? [...top, extra] : top;
   let bar = '<div class="matrix-extra"><label>11行目・11列目</label><select id="matrix-extra-select"><option value="">なし</option>' +
-    S.snap._sorted.share.map(d => `<option value="${esc(d.key)}" ${S.matrixExtra === d.key ? 'selected' : ''}>${esc(d.nameJp || d.nameEn)}（${pct1(d.sharePct)}）</option>`).join('') +
+    S.snap._sorted.share.slice(10).map(d => `<option value="${esc(d.key)}" ${S.matrixExtra === d.key ? 'selected' : ''}>${esc(d.nameJp || d.nameEn)}（${pct1(d.sharePct)}）</option>`).join('') +
     '</select></div><div class="matrix-bar" id="matrix-bar">';
   if (S.matrixSel) {
     const row = S.snap._byKey.get(S.matrixSel.row);
