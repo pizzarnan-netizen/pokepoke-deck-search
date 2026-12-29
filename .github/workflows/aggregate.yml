@@ -1,0 +1,97 @@
+name: データ集計（毎日自動更新）
+
+# 毎日朝8時（日本時間）に集計して、変更があればコミットし、GitHub Pagesへデプロイします。
+# cron は UTC 指定のため 23:00 UTC = 翌朝 08:00 JST です。
+on:
+  schedule:
+    - cron: '0 23 * * *'
+  workflow_dispatch:
+    inputs:
+      env:
+        description: '集計する環境（空欄なら通常運転: 現在環境＋直近7日＋未生成の過去環境2つ）'
+        required: false
+        default: ''
+      force:
+        description: '生成済みの過去環境も再計算する'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+# 集計が重なって同時に走らないようにする
+concurrency:
+  group: aggregate
+  cancel-in-progress: false
+
+jobs:
+  aggregate:
+    runs-on: ubuntu-latest
+    # 過去環境の初回生成は大会数が多く、APIのレート制限で待つことがあるため長めに取る
+    timeout-minutes: 120
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - name: チェックアウト
+        uses: actions/checkout@v4
+
+      - name: Node.js セットアップ
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 集計を実行
+        env:
+          INPUT_ENV: ${{ inputs.env }}
+          INPUT_FORCE: ${{ inputs.force }}
+        run: |
+          args=""
+          if [ -n "$INPUT_ENV" ]; then args="$args --env $INPUT_ENV"; fi
+          if [ "$INPUT_FORCE" = "true" ]; then args="$args --force"; fi
+          echo "node scripts/aggregate.mjs $args"
+          node scripts/aggregate.mjs $args
+
+      - name: 変更があればコミット＆プッシュ
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if git diff --cached --quiet; then
+            echo "データに変更はありませんでした"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git commit -m "data: 集計データを更新 ($(TZ=Asia/Tokyo date +%Y-%m-%d))"
+            git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # GITHUB_TOKEN によるプッシュは他のワークフロー（pages.yml）を起動しない仕様のため、
+  # データ更新時はこのワークフロー内で直接 Pages へデプロイします。
+  deploy:
+    needs: aggregate
+    if: needs.aggregate.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: チェックアウト（更新後のデータを取得）
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Pages 設定
+        uses: actions/configure-pages@v5
+
+      - name: サイトをアップロード
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: '.'
+
+      - name: Pages へデプロイ
+        id: deployment
+        uses: actions/deploy-pages@v4

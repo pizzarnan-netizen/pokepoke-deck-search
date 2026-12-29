@@ -1,0 +1,203 @@
+[
+  {
+    "key": "last7",
+    "code": "",
+    "label": "直近7日",
+    "startDate": null,
+    "endDate": null,
+    "current": false,
+    "dynamic": "last7"
+  },
+  {
+    "key": "c2",
+    "code": "C2",
+    "label": "銀海の伝説",
+    "startDate": "2026-12-16",
+    "endDate": null,
+    "current": true
+  },
+  {
+    "key": "c1",
+    "code": "C1",
+    "label": "デュアルフュージョン",
+    "startDate": "2026-10-29",
+    "endDate": "2026-12-15",
+    "current": false
+  },
+  {
+    "key": "b4b",
+    "code": "B4b",
+    "label": "ハイクラスパックMEGA",
+    "startDate": "2026-09-30",
+    "endDate": "2026-10-28",
+    "current": false
+  },
+  {
+    "key": "b4a",
+    "code": "B4a",
+    "label": "ロケット団の野望",
+    "startDate": "2026-08-27",
+    "endDate": "2026-09-29",
+    "current": false
+  },
+  {
+    "key": "b4",
+    "code": "B4",
+    "label": "天空の支配者",
+    "startDate": "2026-07-30",
+    "endDate": "2026-08-26",
+    "current": false
+  },
+  {
+    "key": "b3b",
+    "code": "B3b",
+    "label": "ミラクルデイズ",
+    "startDate": "2026-06-30",
+    "endDate": "2026-07-29",
+    "current": false
+  },
+  {
+    "key": "b3a",
+    "code": "B3a",
+    "label": "進撃パラドックス",
+    "startDate": "2026-05-28",
+    "endDate": "2026-06-29",
+    "current": false
+  },
+  {
+    "key": "b3",
+    "code": "B3",
+    "label": "波動ビート",
+    "startDate": "2026-04-28",
+    "endDate": "2026-05-27",
+    "current": false
+  },
+  {
+    "key": "b2b",
+    "code": "B2b",
+    "label": "シャイニングメガ",
+    "startDate": "2026-03-26",
+    "endDate": "2026-04-27",
+    "current": false
+  },
+  {
+    "key": "b2a",
+    "code": "B2a",
+    "label": "パルデアワンダー",
+    "startDate": "2026-02-26",
+    "endDate": "2026-03-25",
+    "current": false
+  },
+  {
+    "key": "b2",
+    "code": "B2",
+    "label": "夢幻パレード",
+    "startDate": "2026-01-29",
+    "endDate": "2026-02-25",
+    "current": false
+  },
+  {
+    "key": "b1a",
+    "code": "B1a",
+    "label": "紅蓮ブレイズ",
+    "startDate": "2025-12-17",
+    "endDate": "2026-01-28",
+    "current": false
+  },
+  {
+    "key": "b1",
+    "code": "B1",
+    "label": "メガライジング",
+    "startDate": "2025-10-30",
+    "endDate": "2025-12-16",
+    "current": false
+  },
+  {
+    "key": "a4b",
+    "code": "A4b",
+    "label": "ハイクラスパックex",
+    "startDate": "2025-09-30",
+    "endDate": "2025-10-29",
+    "current": false
+  },
+  {
+    "key": "a4a",
+    "code": "A4a",
+    "label": "未知なる水域",
+    "startDate": "2025-08-28",
+    "endDate": "2025-09-29",
+    "current": false
+  },
+  {
+    "key": "a4",
+    "code": "A4",
+    "label": "空と海の導き",
+    "startDate": "2025-07-30",
+    "endDate": "2025-08-27",
+    "current": false
+  },
+  {
+    "key": "a3b",
+    "code": "A3b",
+    "label": "イーブイガーデン",
+    "startDate": "2025-06-26",
+    "endDate": "2025-07-29",
+    "current": false
+  },
+  {
+    "key": "a3a",
+    "code": "A3a",
+    "label": "異次元クライシス",
+    "startDate": "2025-05-29",
+    "endDate": "2025-06-25",
+    "current": false
+  },
+  {
+    "key": "a3",
+    "code": "A3",
+    "label": "双天の守護者",
+    "startDate": "2025-04-30",
+    "endDate": "2025-05-28",
+    "current": false
+  },
+  {
+    "key": "a2b",
+    "code": "A2b",
+    "label": "シャイニングハイ",
+    "startDate": "2025-03-27",
+    "endDate": "2025-04-29",
+    "current": false
+  },
+  {
+    "key": "a2a",
+    "code": "A2a",
+    "label": "超克の光",
+    "startDate": "2025-02-28",
+    "endDate": "2025-03-26",
+    "current": false
+  },
+  {
+    "key": "a2",
+    "code": "A2",
+    "label": "時空の激闘",
+    "startDate": "2025-01-30",
+    "endDate": "2025-02-27",
+    "current": false
+  },
+  {
+    "key": "a1a",
+    "code": "A1a",
+    "label": "幻想のいる島",
+    "startDate": "2024-12-17",
+    "endDate": "2025-01-29",
+    "current": false
+  },
+  {
+    "key": "a1",
+    "code": "A1",
+    "label": "最強の遺伝子",
+    "startDate": "2024-10-30",
+    "endDate": "2024-12-16",
+    "current": false
+  }
+]

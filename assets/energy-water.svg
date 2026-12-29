@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="water">
+<circle cx="24" cy="24" r="22" fill="#1e88e5"/>
+<circle cx="24" cy="24" r="22" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="2"/>
+<path d="M24 7c5 8 11 14 11 21a11 11 0 0 1-22 0c0-7 6-13 11-21Z" fill="#ffffff"/>
+</svg>

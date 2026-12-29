@@ -1,0 +1,64 @@
+{
+  "_comment": "自動判定では本体アプリの表示と合わないデッキの例外設定。decks のキーはデッキ分類キー（deck.name の単語をソートしたもの）。face はカードの英語名の配列で、2枚指定すると3枚目は自動で核カードが補われ、3枚指定するとそのまま使われる。nameJp / nameEn / energy を指定すると自動生成より優先される。cards はカード英語名→日本語名で、data/jp-names.json より優先される。",
+  "cards": {},
+  "decks": {
+    "Blastoise Lugia ex": {
+      "face": [
+        "Lugia ex",
+        "Blastoise"
+      ]
+    },
+    "Blastoise Suicune ex": {
+      "face": [
+        "Lugia ex",
+        "Blastoise",
+        "Suicune ex"
+      ]
+    },
+    "Dragonair Mega Rayquaza ex": {
+      "face": [
+        "Mega Rayquaza ex",
+        "Dragonair"
+      ],
+      "energy": [
+        "炎",
+        "雷"
+      ]
+    },
+    "Hydreigon Umbreon": {
+      "face": [
+        "Hydreigon",
+        "Umbreon"
+      ]
+    },
+    "Lugia ex": {
+      "energy": [
+        "水"
+      ]
+    },
+    "Mega Mewtwo Polteageist X ex": {
+      "face": [
+        "Mega Mewtwo X ex",
+        "Polteageist"
+      ]
+    },
+    "Pidgeot Rampardos": {
+      "face": [
+        "Rampardos",
+        "Pidgeot"
+      ]
+    },
+    "Magnezone Miraidon ex ex": {
+      "face": [
+        "Miraidon ex",
+        "Magnezone ex"
+      ]
+    },
+    "Magnezone Miraidon ex": {
+      "face": [
+        "Miraidon ex",
+        "Magnezone"
+      ]
+    }
+  }
+}

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="psychic">
+<circle cx="24" cy="24" r="22" fill="#7b1fa2"/>
+<circle cx="24" cy="24" r="22" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="2"/>
+<path d="M6 24c5-8 11-12 18-12s13 4 18 12c-5 8-11 12-18 12S11 32 6 24Z" fill="#ffffff"/><circle cx="24" cy="24" r="6.5" fill="#7b1fa2"/><circle cx="24" cy="24" r="2.6" fill="#ffffff"/>
+</svg>
