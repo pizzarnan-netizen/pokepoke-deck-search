@@ -91,7 +91,7 @@ function faceHtml(deck, zoomable) {
 function energyColHtml(deck) {
   const list = (deck.energy || []).filter(jp => energyByJp[jp]);
   return '<div class="energy-col">' + list.map(jp =>
-    `<img src="assets/energy-${energyByJp[jp].file}.svg" alt="${esc(jp)}エネルギー" title="${esc(jp)}">`).join('') + '</div>';
+    `<img src="assets/energy-${energyByJp[jp].file}.png" alt="${esc(jp)}エネルギー" title="${esc(jp)}">`).join('') + '</div>';
 }
 function winBarHtml(rate) { // rate: 0-100
   const cls = rate >= 55 ? '' : rate >= 45 ? 'mid' : 'low';
@@ -267,7 +267,7 @@ function detailHeaderHtml() {
   let h = '<div class="detail-head">' + faceHtml(deck, true) +
     '<div class="deck-main"><div class="deck-name">' + esc(deck.nameJp || deck.nameEn) + '</div>' +
     '<div class="energy-row">' + (deck.energy || []).filter(jp => energyByJp[jp]).map(jp =>
-      `<img src="assets/energy-${energyByJp[jp].file}.svg" alt="${esc(jp)}エネルギー">`).join('') + '</div></div></div>';
+      `<img src="assets/energy-${energyByJp[jp].file}.png" alt="${esc(jp)}エネルギー">`).join('') + '</div></div></div>';
   h += '<div class="stat-trio">' +
     `<div class="stat-box"><div class="lab">使用率</div><div class="val">${pct1(deck.sharePct)}</div><div class="rk">${shareRank}位</div></div>` +
     `<div class="stat-box"><div class="lab">勝率${games < 30 ? '<span class="badge-ref">参考値</span>' : ''}</div><div class="val">${pct1(deck.winPct)}</div><div class="rk">${winRank}位</div></div>` +
@@ -508,7 +508,7 @@ function buildBarHtml(deck, build) {
   </div><div class="energy-pick" role="group" aria-label="エネルギー選択（1〜3種）">`;
   for (const e of ENERGY) {
     h += `<button class="${build.energy.has(e.jp) ? 'on' : ''}" data-action="energy" data-jp="${e.jp}" aria-pressed="${build.energy.has(e.jp)}">
-      <img src="assets/energy-${e.file}.svg" alt="">${e.jp}</button>`;
+      <img src="assets/energy-${e.file}.png" alt="">${e.jp}</button>`;
   }
   h += `</div><div class="build-actions">
     <button class="btn" data-action="reset-build">戻す</button>
@@ -532,7 +532,7 @@ function candidatesHtml(deck, build) {
   let h = '';
   const others = deck.others || [];
   if (others.length) {
-    h += '<div class="section"><h2>入れ替え候補</h2><div class="note">代表構築以外で採用されているカード（採用率順）</div>';
+    h += '<div class="section"><h2>入れ替え候補</h2>';
     for (const c of others) {
       registerCard(c);
       const sub = [c.adoptPct != null ? '採用 ' + pct1(c.adoptPct) : '', c.avg != null ? '平均 ' + (Math.round(c.avg * 10) / 10) + '枚' : ''].filter(Boolean).join(' ・ ');
@@ -542,7 +542,7 @@ function candidatesHtml(deck, build) {
   }
   const cut = deck.cut || [];
   if (cut.length) {
-    h += '<div class="section"><h2>抜く候補</h2><div class="note">採用率が低めのカード</div>';
+    h += '<div class="section"><h2>抜く候補</h2>';
     for (const c of cut) {
       registerCard(c);
       const sub = [c.adoptPct != null ? '採用 ' + pct1(c.adoptPct) : '', c.avg != null ? '平均 ' + (Math.round(c.avg * 10) / 10) + '枚' : ''].filter(Boolean).join(' ・ ');
@@ -681,8 +681,7 @@ function goBack() {
 }
 function onScroll() {
   const bar = $('#topbar');
-  if (S.view === 'detail') bar.classList.toggle('shrunk', window.scrollY > 60);
-  else bar.classList.remove('shrunk');
+  bar.classList.remove('shrunk');
 }
 let scrollTick = false;
 window.addEventListener('scroll', () => {
