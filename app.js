@@ -361,7 +361,7 @@ function symFor(rate) { // rate: 0-100
   return 'cross';
 }
 function matrixHtml() {
-  const top = S.snap._sorted.share.slice(0, 15);
+  const top = S.snap._sorted.share.slice(0, 10);
   let bar = '<div class="matrix-bar" id="matrix-bar">';
   if (S.matrixSel) {
     const row = S.snap._byKey.get(S.matrixSel.row);
