@@ -271,8 +271,8 @@ function detailHeaderHtml() {
       `<img src="assets/energy-${energyByJp[jp].file}.png" alt="${esc(jp)}エネルギー">`).join('') + '</div></div></div>';
   h += '<div class="stat-trio">' +
     `<div class="stat-box"><div class="lab">使用率</div><div class="val">${pct1(deck.sharePct)}</div><div class="rk">${shareRank}位</div></div>` +
-    `<div class="stat-box"><div class="lab">勝率${games < 30 ? '<span class="badge-ref">参考値</span>' : ''}</div><div class="val">${pct1(deck.winPct)}</div><div class="rk">${winRank}位</div></div>` +
-    `<div class="stat-box"><div class="lab">環境期待勝率</div><div class="val">${pct1(deck._exp)}</div><div class="rk">${expRank}位</div></div>` +
+    `<div class="stat-box"><div class="lab">勝率${games < 30 || (deck.count || 0) <= 20 ? '<span class="badge-ref">参考値</span>' : ''}</div><div class="val">${pct1(deck.winPct)}</div><div class="rk">${winRank}位</div></div>` +
+    `<div class="stat-box"><div class="lab">環境期待勝率${games < 30 || (deck.count || 0) <= 20 ? '<span class="badge-ref">参考値</span>' : ''}</div><div class="val">${pct1(deck._exp)}</div><div class="rk">${expRank}位</div></div>` +
     '</div>';
   h += tabRowHtml([
     { key: '', label: '‹ 戻る', action: 'back', cls: 'back' },
@@ -318,7 +318,7 @@ function rankingHtml() {
         </div>
       </div>
       <div class="win-cell">
-        <span class="win-pct">${pct1(mainPct)}</span>${S.tab !== 'share' && games < 30 ? '<span class="badge-ref">参考値</span>' : ''}
+        <span class="win-pct">${pct1(mainPct)}</span>${S.tab !== 'share' && (games < 30 || (deck.count || 0) <= 20) ? '<span class="badge-ref">参考値</span>' : ''}
         ${barHtml}
         <div class="win-record">${num(deck.mw)}勝 ${num(deck.ml)}敗 ${num(deck.md)}分</div>
       </div>
