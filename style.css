@@ -101,7 +101,7 @@ select.env-btn option{background:var(--surface);color:var(--text)}
 .deck-name{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .deck-sub{color:var(--muted);font-size:12px;display:flex;gap:10px;flex-wrap:wrap;margin-top:1px}
 .deck-sub b{color:var(--text);font-weight:600}
-.win-cell{flex:none;width:80px;text-align:right}
+.win-cell{flex:none;width:94px;text-align:right}
 .win-pct{font-weight:700;font-size:16px}
 .badge-ref{
   display:inline-block;background:var(--warn);color:#231a00;font-size:10px;font-weight:700;
@@ -111,7 +111,7 @@ select.env-btn option{background:var(--surface);color:var(--text)}
 .win-bar i{position:absolute;left:0;top:0;bottom:0;background:var(--good);border-radius:3px}
 .win-bar i.low{background:var(--bad)}
 .win-bar i.mid{background:#c9a13b}
-.win-record{color:var(--muted);font-size:11px;margin-top:2px}
+.win-record{color:var(--muted);font-size:11px;margin-top:2px;white-space:nowrap}
 
 .empty-msg{padding:40px 16px;text-align:center;color:var(--muted)}
 .empty-msg .big{font-size:17px;color:var(--text);font-weight:700;margin-bottom:6px}
@@ -219,35 +219,35 @@ select.env-btn option{background:var(--surface);color:var(--text)}
 }
 .matrix-bar b{color:var(--text)}
 .matrix-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:10px}
-table.matrix{border-collapse:separate;border-spacing:0}
+table.matrix{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed}
 .matrix th,.matrix td{padding:0;text-align:center}
 .matrix .corner{
   position:sticky;left:0;z-index:3;background:var(--bg);color:var(--muted);
-  font-size:11px;line-height:1.5;vertical-align:middle;min-width:74px;
+  font-size:9px;line-height:1.4;vertical-align:middle;width:56px;
 }
 .matrix .col-head{vertical-align:bottom;padding-bottom:4px}
 .matrix .col-head .face{justify-content:center}
-.matrix .col-head .face .main{width:24px;height:34px}
-.matrix .col-head .face .sub{width:18px;height:25px}
+.matrix .col-head .face .main{width:10px;height:14px}
+.matrix .col-head .face .sub{width:7px;height:10px}
 .matrix .row-head{
   position:sticky;left:0;z-index:2;background:var(--bg);
   padding:2px 6px 2px 0;vertical-align:middle;
 }
-.matrix .row-head .face .main{width:26px;height:36px}
-.matrix .row-head .face .sub{width:19px;height:27px}
+.matrix .row-head .face .main{width:19px;height:27px}
+.matrix .row-head .face .sub{width:14px;height:20px}
 .matrix .cell{
-  width:38px;height:40px;border:1px solid var(--border);background:var(--surface);
+  height:36px;border:1px solid var(--border);background:var(--surface);
   vertical-align:middle;cursor:pointer;
 }
 .matrix .cell .sym{display:flex;justify-content:center}
-.matrix .cell .pct{font-size:10px;color:var(--muted);line-height:1.1}
+.matrix .cell .pct{font-size:9px;color:var(--muted);line-height:1.1}
 .matrix .cell.few{
   border-style:dashed;
   background:repeating-linear-gradient(45deg,var(--surface) 0 5px,#232833 5px 6px);
 }
 .matrix .cell.self{background:var(--bg);color:var(--muted);cursor:default}
 .matrix .cell.sel{outline:2px solid var(--accent);outline-offset:-2px}
-.matrix .total-head{font-size:11px;color:var(--muted);vertical-align:bottom;padding-bottom:4px;min-width:46px}
+.matrix .total-head{font-size:11px;color:var(--muted);vertical-align:bottom;padding-bottom:4px;width:36px;font-size:9px}
 .matrix .total-cell{background:var(--surface2);font-weight:700}
 .matrix .total-cell .pct{color:var(--text);font-size:11px}
 .matrix-legend{color:var(--muted);font-size:11px;padding:2px 2px 14px;line-height:1.7}

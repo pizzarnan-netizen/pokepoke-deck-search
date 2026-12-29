@@ -373,7 +373,7 @@ function matrixHtml() {
         (gamesOf(m) < 10 ? '<span class="badge-ref">参考値</span>' : '');
     }
   } else {
-    bar += 'セルをタップすると対面の勝率・勝敗数が表示されます';
+    bar += '';
   }
   bar += '</div>';
 
@@ -395,11 +395,11 @@ function matrixHtml() {
       const sel = S.matrixSel && S.matrixSel.row === row.key && S.matrixSel.col === col.key;
       h += `<td class="cell ${few ? 'few' : ''} ${sel ? 'sel' : ''}" data-action="matrix-cell" data-row="${esc(row.key)}" data-col="${esc(col.key)}">` +
         (rate == null ? '<div class="pct">—</div>'
-          : `<div class="sym">${symSvg(symFor(rate))}</div><div class="pct">${Math.round(rate)}%</div>`) + '</td>';
+          : `<div class="sym">${symSvg(symFor(rate), 14)}</div><div class="pct">${Math.round(rate)}%</div>`) + '</td>';
     }
     const trate = (tw + tl) ? (tw / (tw + tl)) * 100 : null;
     h += '<td class="cell total-cell">' + (trate == null ? '—'
-      : `<div class="sym">${symSvg(symFor(trate))}</div><div class="pct">${pct1(trate)}</div>`) + '</td></tr>';
+      : `<div class="sym">${symSvg(symFor(trate), 14)}</div><div class="pct">${pct1(trate)}</div>`) + '</td></tr>';
   }
   h += '</tbody></table></div>';
   h += '<div class="matrix-legend">' +
