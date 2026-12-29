@@ -59,6 +59,28 @@
         "Miraidon ex",
         "Magnezone"
       ]
+    },
+    "Milotic Suicune ex ex": {
+      "nameJp": "ルギアex+ミロカロスex",
+      "face": [
+        "Lugia ex",
+        "Milotic ex",
+        "Suicune ex"
+      ]
+    },
+    "Charizard Entei Mega Y ex ex": {
+      "nameJp": "エンテイex+メガリザードンYex",
+      "face": [
+        "Entei ex",
+        "Mega Charizard Y ex"
+      ]
+    },
+    "Lugia Milotic ex ex": {
+      "nameJp": "ルギアex+ミロカロスex",
+      "face": [
+        "Lugia ex",
+        "Milotic ex"
+      ]
     }
   }
 }
