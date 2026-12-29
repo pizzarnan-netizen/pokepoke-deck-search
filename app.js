@@ -34,6 +34,7 @@ const S = {
   catalogLoading: false,
   candQuery: '',
   matrixSel: null,      // {row, col}
+  matrixExtra: '',      // 11行目・11列目に入れるデッキkey
   zoom: null,           // {card}
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
@@ -362,7 +363,11 @@ function symFor(rate) { // rate: 0-100
 }
 function matrixHtml() {
   const top = S.snap._sorted.share.slice(0, 10);
-  let bar = '<div class="matrix-bar" id="matrix-bar">';
+  const extra = S.matrixExtra ? S.snap._byKey.get(S.matrixExtra) : null;
+  const cols = extra ? [...top, extra] : top;
+  let bar = '<div class="matrix-extra"><label>11行目・11列目</label><select id="matrix-extra-select"><option value="">なし</option>' +
+    S.snap._sorted.share.map(d => `<option value="${esc(d.key)}" ${S.matrixExtra === d.key ? 'selected' : ''}>${esc(d.nameJp || d.nameEn)}（${pct1(d.sharePct)}）</option>`).join('') +
+    '</select></div><div class="matrix-bar" id="matrix-bar">';
   if (S.matrixSel) {
     const row = S.snap._byKey.get(S.matrixSel.row);
     const col = S.snap._byKey.get(S.matrixSel.col);
@@ -379,14 +384,14 @@ function matrixHtml() {
 
   let h = bar + '<div class="matrix-wrap"><table class="matrix"><thead><tr>';
   h += '<th class="corner">相手→<br>自分↓</th>';
-  for (const col of top) {
-    h += `<th class="col-head"><button data-action="open-deck" data-key="${esc(col.key)}" aria-label="${esc(col.nameJp || col.nameEn)}">${faceHtml(col, false)}</button></th>`;
+  for (const col of cols) {
+    h += `<th class="col-head ${extra && col === extra ? 'extra' : ''}"><button data-action="open-deck" data-key="${esc(col.key)}" aria-label="${esc(col.nameJp || col.nameEn)}">${faceHtml(col, false)}</button></th>`;
   }
   h += '<th class="total-head">合算<br>勝率</th></tr></thead><tbody>';
-  for (const row of top) {
-    h += `<tr><th class="row-head"><button data-action="open-deck" data-key="${esc(row.key)}" aria-label="${esc(row.nameJp || row.nameEn)}">${faceHtml(row, false)}</button></th>`;
+  for (const row of cols) {
+    h += `<tr class="${extra && row === extra ? 'extra-row' : ''}"><th class="row-head"><button data-action="open-deck" data-key="${esc(row.key)}" aria-label="${esc(row.nameJp || row.nameEn)}">${faceHtml(row, false)}</button></th>`;
     let tw = 0, tl = 0;
-    for (const col of top) {
+    for (const col of cols) {
       if (col === row) { h += '<td class="cell self">—</td>'; continue; }
       const m = row._match.get(col.key) || { w: 0, l: 0, d: 0 };
       tw += m.w || 0; tl += m.l || 0;
@@ -408,7 +413,7 @@ function matrixHtml() {
     `<span class="sym">${symSvg('tri', 14)}</span>45%以上55%未満` +
     `<span class="sym">${symSvg('triF', 14)}</span>35%以上45%未満` +
     `<span class="sym">${symSvg('cross', 14)}</span>35%未満` +
-    '<br>斜線＋破線枠は10戦未満（参考値）。合算勝率はトップ10内の他9デッキとの合計。</div>';
+    '<br>斜線＋破線枠は10戦未満（参考値）。合算勝率は表示中の他デッキとの合計。</div>';
   return h;
 }
 
@@ -540,7 +545,7 @@ function candidatesHtml(deck, build) {
     }
     h += '</div>';
   }
-  const cut = deck.cut || [];
+  const cut = [...(deck.cut || [])].filter(c => (c.adoptPct ?? 0) <= 90).sort((a, b) => (a.adoptPct ?? 0) - (b.adoptPct ?? 0));
   if (cut.length) {
     h += '<div class="section"><h2>抜く候補</h2>';
     for (const c of cut) {
@@ -740,12 +745,8 @@ document.addEventListener('click', e => {
     case 'clear-cand': S.candQuery = ''; renderDetailBody(); break;
     case 'close-zoom': S.zoom = null; renderZoom(); break;
     case 'save-qr': saveQrPng(); break;
-    case 'copy-qr': {
-      const t = $('#qr-text')?.textContent || '';
-      if (navigator.clipboard) navigator.clipboard.writeText(t);
-      actEl.textContent = 'コピーしました';
-      break;
-    }
+    case 'close-qr': { const a = $('#qr-area'); if (a) a.innerHTML = ''; break; }
+    default: break;
   }
 });
 document.addEventListener('input', e => {
@@ -779,6 +780,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'past-select' && e.target.value) selectEnv(e.target.value);
+  if (e.target.id === 'matrix-extra-select') { S.matrixExtra = e.target.value; S.matrixSel = null; $('#main').innerHTML = rankingHtml(); }
 });
 /* 画像フォールバック: imageJp → imageEn → 名前タイル */
 document.addEventListener('error', e => {
@@ -841,12 +843,9 @@ function makeQr(deck) {
   area.innerHTML = '<div class="qr-area"></div>';
   const box = area.querySelector('.qr-area');
   box.appendChild(canvas);
-  const p = document.createElement('div');
-  p.className = 'qr-text'; p.id = 'qr-text'; p.textContent = text;
-  box.appendChild(p);
   const actions = document.createElement('div');
   actions.className = 'build-actions';
-  actions.innerHTML = '<button class="btn" data-action="copy-qr">文字列をコピー</button>' +
+  actions.innerHTML = '<button class="btn" data-action="close-qr">閉じる</button>' +
     '<button class="btn primary" data-action="save-qr">PNG保存</button>';
   box.appendChild(actions);
   box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });

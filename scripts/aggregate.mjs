@@ -41,7 +41,7 @@ const MIN_DECKLIST_RATIO = 0.95; // デッキリスト公開率下限
 const MIN_DECK_COUNT = 10; // デッキ表示下限（使用人数）
 const PRIZE_PLACING = 8; // 入賞 = 8位以内
 const CORE_ADOPT_RATIO = 0.3; // face 3枚目（核カード）の採用率下限
-const CUT_ADOPT_RATIO = 0.8; // cut（抜く候補）の採用率上限
+const CUT_ADOPT_RATIO = 0.9; // cut（抜く候補）の採用率上限（以下）
 
 const CONCURRENCY = 6; // API同時実行数（レート制限 50回/5分・エンドポイント別）
 
@@ -644,14 +644,14 @@ function buildDeckStats(ctx, g, totalPlayers) {
   };
 
   // others: 代表構築にない採用カード全件（採用率順）
-  // cut: 代表構築の中で採用率80%未満のカード（構築内の並び順）
+  // cut: 代表構築の中で採用率90%以下のカード
   const others = [...stats.values()]
     .filter((s) => !repNames.has(s.nameEn))
     .sort((a, b) => b.adoptRatio - a.adoptRatio || a.nameEn.localeCompare(b.nameEn))
     .map((s) => cardObj(s.nameEn));
   const cut = repEntry.cards
     .map((c) => cardObj(c.name, { count: c.count, printing: { set: c.set, number: c.number } }))
-    .filter((c) => (stats.get(c.nameEn)?.adoptRatio ?? 0) < CUT_ADOPT_RATIO);
+    .filter((c) => (stats.get(c.nameEn)?.adoptRatio ?? 0) <= CUT_ADOPT_RATIO);
 
   // face: メイン＋相方＋核カード
   // メイン/相方は、最も多い表記のデッキ名の構成ポケモン順を基本とし、
