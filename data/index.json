@@ -1,29 +1,29 @@
 {
-  "generatedAt": "2026-12-29T13:11:10.713Z",
+  "generatedAt": "2026-12-29T23:47:23.139Z",
   "environments": [
     {
       "key": "last7",
       "code": "",
       "label": "直近7日",
-      "startDate": "2026-12-22",
-      "endDate": "2026-12-29",
+      "startDate": "2026-12-23",
+      "endDate": "2026-12-30",
       "current": false,
       "available": true,
-      "tournaments": 29,
-      "players": 2244,
-      "fetchedAt": "2026-12-29T13:10:25.987Z"
+      "tournaments": 26,
+      "players": 2097,
+      "fetchedAt": "2026-12-29T23:27:19.604Z"
     },
     {
       "key": "c2",
       "code": "C2",
       "label": "銀海の伝説",
       "startDate": "2026-12-16",
-      "endDate": "2026-12-29",
+      "endDate": "2026-12-30",
       "current": true,
       "available": true,
-      "tournaments": 40,
-      "players": 3301,
-      "fetchedAt": "2026-12-29T13:10:23.216Z"
+      "tournaments": 42,
+      "players": 3435,
+      "fetchedAt": "2026-12-29T23:22:19.778Z"
     },
     {
       "key": "c1",
@@ -32,10 +32,10 @@
       "startDate": "2026-10-29",
       "endDate": "2026-12-15",
       "current": false,
-      "available": false,
-      "tournaments": 0,
-      "players": 0,
-      "fetchedAt": null
+      "available": true,
+      "tournaments": 92,
+      "players": 10667,
+      "fetchedAt": "2026-12-29T23:37:20.886Z"
     },
     {
       "key": "b4b",
@@ -56,10 +56,10 @@
       "startDate": "2026-08-27",
       "endDate": "2026-09-29",
       "current": false,
-      "available": false,
-      "tournaments": 0,
-      "players": 0,
-      "fetchedAt": null
+      "available": true,
+      "tournaments": 103,
+      "players": 10497,
+      "fetchedAt": "2026-12-29T23:47:23.083Z"
     },
     {
       "key": "b4",
