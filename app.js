@@ -404,11 +404,11 @@ function matrixHtml() {
   h += '</tbody></table></div>';
   h += '<div class="matrix-legend">' +
     `<span class="sym">${symSvg('dbl', 14)}</span>65%以上` +
-    `<span class="sym">${symSvg('circ', 14)}</span>55%以上` +
-    `<span class="sym">${symSvg('tri', 14)}</span>45〜55%` +
-    `<span class="sym">${symSvg('triF', 14)}</span>35〜45%` +
+    `<span class="sym">${symSvg('circ', 14)}</span>55%以上65%未満` +
+    `<span class="sym">${symSvg('tri', 14)}</span>45%以上55%未満` +
+    `<span class="sym">${symSvg('triF', 14)}</span>35%以上45%未満` +
     `<span class="sym">${symSvg('cross', 14)}</span>35%未満` +
-    '<br>斜線＋破線枠は10戦未満（参考値）。合算勝率はトップ15内の他14デッキとの合計。</div>';
+    '<br>斜線＋破線枠は10戦未満（参考値）。合算勝率はトップ10内の他9デッキとの合計。</div>';
   return h;
 }
 
