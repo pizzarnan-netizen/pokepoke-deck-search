@@ -299,6 +299,11 @@ function rankingHtml() {
   if (!rows.length) return '<div class="empty-msg"><div class="big">該当するデッキがありません</div>検索条件を変えてみてください。</div>';
   return rows.map(({ deck, rank }) => {
     const games = (deck.mw || 0) + (deck.ml || 0) + (deck.md || 0);
+    const mainPct = S.tab === 'exp' ? deck._exp : S.tab === 'share' ? deck.sharePct : deck.winPct;
+    const maxShare = Math.max(...(S.snap.decks || []).map(d => d.sharePct || 0), 0.01);
+    const barHtml = S.tab === 'share'
+      ? `<div class="win-bar"><i style="width:${Math.min(100, (deck.sharePct || 0) / maxShare * 100)}%"></i></div>`
+      : winBarHtml(mainPct ?? 0);
     return `<button class="deck-row" data-action="open-deck" data-key="${esc(deck.key)}">
       <div class="rank ${rank <= 3 ? 'top' : ''}">${rank}</div>
       ${faceHtml(deck, false)}
@@ -312,8 +317,8 @@ function rankingHtml() {
         </div>
       </div>
       <div class="win-cell">
-        <span class="win-pct">${pct1(deck.winPct)}</span>${games < 30 ? '<span class="badge-ref">参考値</span>' : ''}
-        ${winBarHtml(deck.winPct ?? 0)}
+        <span class="win-pct">${pct1(mainPct)}</span>${S.tab !== 'share' && games < 30 ? '<span class="badge-ref">参考値</span>' : ''}
+        ${barHtml}
         <div class="win-record">${num(deck.mw)}勝 ${num(deck.ml)}敗 ${num(deck.md)}分</div>
       </div>
     </button>`;
