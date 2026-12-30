@@ -248,7 +248,7 @@ function headerHtml() {
     h += `<option value="${esc(e.key)}" ${S.envKey === e.key ? 'selected' : ''}>${esc(envLabel(e))}${e.available === false ? '（未生成）' : ''}</option>`;
   }
   h += '</select>';
-  h += `<button class="env-btn" data-action="refresh">更新</button>`;
+  h += `<button class="env-btn" data-action="refresh">更新</button></div>`;
   // 集計行
   const env = envs.find(e => e.key === S.envKey);
   if (S.tab === 'prizes' && S.prizes) {
