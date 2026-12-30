@@ -45,6 +45,64 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
+/* ---------------- history (ブラウザ／スマホの戻る対応) ---------------- */
+let historyReady = false;
+let restoringHistory = false;
+function navState() {
+  return {
+    app: 'pokepoke-deck-search',
+    envKey: S.envKey, view: S.view, tab: S.tab,
+    deckKey: S.deckKey, detailStack: [...S.detailStack],
+    detailTab: S.detailTab, matchSort: S.matchSort,
+    matrixExtra: S.matrixExtra,
+    zoomId: S.zoom ? cardId(S.zoom.card) : null,
+  };
+}
+function pushHistory() {
+  if (!historyReady || restoringHistory) return;
+  const st = navState();
+  try {
+    if (JSON.stringify(history.state) === JSON.stringify(st)) return;
+    history.pushState(st, '');
+  } catch (e) {}
+}
+function replaceHistory() {
+  if (!historyReady) return;
+  try { history.replaceState(navState(), ''); } catch (e) {}
+}
+async function restoreHistory(st) {
+  if (!st || st.app !== 'pokepoke-deck-search') return;
+  restoringHistory = true;
+  const envChanged = st.envKey && st.envKey !== S.envKey;
+  S.envKey = st.envKey || S.envKey;
+  S.view = st.view || 'ranking';
+  S.tab = st.tab || 'share';
+  S.deckKey = st.deckKey || null;
+  S.detailStack = Array.isArray(st.detailStack) ? [...st.detailStack] : [];
+  S.detailTab = st.detailTab || 'build';
+  S.matchSort = st.matchSort || 'games';
+  S.matrixExtra = st.matrixExtra || '';
+  S.matrixSel = null; S.matrixExtraOpen = false; S.candQuery = '';
+  S.zoom = (st.zoomId && cardRegistry.get(st.zoomId)) ? { card: cardRegistry.get(st.zoomId) } : null;
+  if (envChanged || !S.snap) {
+    S.loading = true; render();
+    const snap = S.envKey ? await loadSnapshot(S.envKey, false) : null;
+    S.snap = (snap && snap !== 'unavailable') ? snap : null;
+    S.loading = false;
+  }
+  if (S.view === 'detail' && !(S.snap && S.snap._byKey.has(S.deckKey))) {
+    S.view = 'ranking'; S.deckKey = null; S.detailStack = [];
+  }
+  if (S.tab === 'prizes') loadPrizes();
+  restoringHistory = false;
+  render();
+  renderZoom();
+  window.scrollTo(0, 0);
+}
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('popstate', e => { restoreHistory(e.state); });
+}
+
 /* ---------------- utils ---------------- */
 const $ = sel => document.querySelector(sel);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -179,7 +237,8 @@ function prepareSnapshot(snap) {
 }
 async function selectEnv(envKey, force) {
   S.envKey = envKey;
-  S.view = 'ranking'; S.deckKey = null; S.detailStack = []; S.matrixSel = null;
+  S.view = 'ranking'; S.deckKey = null; S.detailStack = []; S.matrixSel = null; S.zoom = null;
+  pushHistory();
   S.loading = true; render();
   const snap = await loadSnapshot(envKey, force);
   if (S.envKey !== envKey) return;
@@ -273,17 +332,6 @@ function tabRowHtml(tabs) {
   return '<div class="tab-row" role="tablist">' + tabs.map(t =>
     `<button class="tab ${t.active ? 'active' : ''} ${t.cls || ''}" ${t.flex ? `style="flex:${t.flex}"` : ''} role="tab" aria-selected="${!!t.active}" data-action="${t.action}" data-key="${esc(t.key || '')}">${esc(t.label)}</button>`
   ).join('') + '</div>';
-}
-function bottomBarHtml() {
-  if (S.view === 'detail') {
-    return tabRowHtml([
-      { key: '', label: '‹ 戻る', action: 'back', cls: 'back narrow' },
-      { key: 'build', label: '構築・入れ替え候補', action: 'detail-tab', active: S.detailTab === 'build', flex: 1.6 },
-      { key: 'match', label: '相性表', action: 'detail-tab', active: S.detailTab === 'match' },
-      { key: 'prizes', label: '最新入賞', action: 'tab' },
-    ]);
-  }
-  return tabRowHtml(RANK_TABS.map(t => ({ ...t, active: S.tab === t.key, action: 'tab' })));
 }
 function detailHeaderHtml() {
   const deck = S.snap._byKey.get(S.deckKey);
@@ -737,10 +785,13 @@ function renderZoom() {
   </div>`;
 }
 
+function closeZoom() {
+  if (historyReady && history.state && history.state.zoomId) { history.back(); return; }
+  S.zoom = null; renderZoom();
+}
 /* ---------------- render / events ---------------- */
 function render() {
   $('#topbar').innerHTML = headerHtml();
-  $('#bottombar').innerHTML = bottomBarHtml();
   const main = $('#main');
   if (S.loading) {
     main.innerHTML = '<div class="skeleton">' + '<div class="sk-row"><div class="sk-card"></div><div class="sk-lines"><div class="sk-line w60"></div><div class="sk-line w40"></div></div><div class="sk-num"></div></div>'.repeat(8) + '</div>';
@@ -761,11 +812,13 @@ function renderDetailBody() {
 function openDeck(key) {
   if (!S.snap?._byKey.has(key)) return;
   if (S.view === 'detail' && S.deckKey && S.deckKey !== key) S.detailStack.push(S.deckKey);
-  S.view = 'detail'; S.deckKey = key; S.detailTab = 'build'; S.candQuery = '';
+  S.view = 'detail'; S.deckKey = key; S.detailTab = 'build'; S.candQuery = ''; S.zoom = null;
+  pushHistory();
   render();
   window.scrollTo(0, 0);
 }
 function goBack() {
+  if (historyReady) { history.back(); return; }
   if (S.detailStack.length) {
     S.deckKey = S.detailStack.pop();
     S.detailTab = 'build'; S.candQuery = '';
@@ -792,9 +845,9 @@ document.addEventListener('click', e => {
   // カード画像タップは拡大（行タップより優先）。ただしステッパー等のボタンは除く
   if (zoomEl && (!actEl || actEl.contains(zoomEl))) {
     const card = cardRegistry.get(zoomEl.dataset.zoom);
-    if (card) { S.zoom = { card }; renderZoom(); return; }
+    if (card) { S.zoom = { card }; pushHistory(); renderZoom(); return; }
   }
-  if (e.target.id === 'zoom') { S.zoom = null; renderZoom(); return; }
+  if (e.target.id === 'zoom') { closeZoom(); return; }
   if (!actEl) return;
   const action = actEl.dataset.action;
   const deck = S.snap?._byKey.get(S.deckKey);
@@ -802,7 +855,9 @@ document.addEventListener('click', e => {
     case 'env': if (actEl.dataset.key && actEl.dataset.key !== S.envKey) selectEnv(actEl.dataset.key); break;
     case 'refresh': refreshData(); break;
     case 'tab':
-      S.tab = actEl.dataset.key; S.view = 'ranking'; S.deckKey = null; S.detailStack = [];
+      if (S.tab === actEl.dataset.key && S.view === 'ranking') break;
+      S.tab = actEl.dataset.key; S.view = 'ranking'; S.deckKey = null; S.detailStack = []; S.zoom = null;
+      pushHistory();
       if (S.tab === 'prizes') loadPrizes();
       render(); window.scrollTo(0, 0); break;
     case 'prize-toggle': {
@@ -814,8 +869,8 @@ document.addEventListener('click', e => {
     case 'clear-query': S.query = ''; render(); break;
     case 'open-deck': openDeck(actEl.dataset.key); break;
     case 'back': goBack(); break;
-    case 'detail-tab': S.detailTab = actEl.dataset.key; render(); window.scrollTo(0, 0); break;
-    case 'match-sort': S.matchSort = actEl.dataset.key; renderDetailBody(); break;
+    case 'detail-tab': if (S.detailTab !== actEl.dataset.key) { S.detailTab = actEl.dataset.key; pushHistory(); render(); window.scrollTo(0, 0); } break;
+    case 'match-sort': if (S.matchSort !== actEl.dataset.key) { S.matchSort = actEl.dataset.key; pushHistory(); renderDetailBody(); } break;
     case 'matrix-cell':
       S.matrixSel = { row: actEl.dataset.row, col: actEl.dataset.col };
       $('#main').innerHTML = matrixHtml(); break;
@@ -841,13 +896,14 @@ document.addEventListener('click', e => {
     }
     case 'make-qr': if (deck) makeQr(deck); break;
     case 'clear-cand': S.candQuery = ''; renderDetailBody(); break;
-    case 'close-zoom': S.zoom = null; renderZoom(); break;
+    case 'close-zoom': closeZoom(); break;
     case 'save-qr': saveQrPng(); break;
     case 'matrix-jump': {
       if (!deck) break;
       const top10 = S.snap._sorted.share.slice(0, 10).some(d => d.key === deck.key);
       S.matrixExtra = top10 ? '' : deck.key;
-      S.matrixSel = null; S.view = 'ranking'; S.tab = 'matrix';
+      S.matrixSel = null; S.view = 'ranking'; S.tab = 'matrix'; S.deckKey = null; S.detailStack = []; S.zoom = null;
+      pushHistory();
       render(); window.scrollTo(0, 0);
       break;
     }
@@ -1183,6 +1239,8 @@ function qrEncode(text) {
 async function init() {
   render();
   await loadIndex(false);
+  historyReady = true;
+  replaceHistory();
   if (S.envKey) {
     const snap = await loadSnapshot(S.envKey, false);
     S.snap = (snap && snap !== 'unavailable') ? snap : null;
