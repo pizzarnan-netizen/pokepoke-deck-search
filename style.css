@@ -307,3 +307,24 @@ button{-webkit-tap-highlight-color:transparent}
 .sk-line.w60{width:60%}.sk-line.w40{width:40%}
 .sk-num{width:56px;height:20px;border-radius:4px;background:var(--surface2);animation:sk-pulse 1.2s ease-in-out infinite}
 @keyframes sk-pulse{0%,100%{opacity:.45}50%{opacity:1}}
+
+/* ---------- 最新入賞 ---------- */
+.tab{white-space:nowrap}
+.tab.back.narrow{flex:0 0 64px}
+.prize-tourney{
+  display:flex;align-items:baseline;gap:8px;
+  padding:16px 2px 6px;border-bottom:1px solid var(--border);
+}
+.prize-date{flex:none;color:var(--accent);font-weight:700;font-size:13px;white-space:nowrap}
+.prize-tname{flex:1;min-width:0;font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prize-players{flex:none;color:var(--muted);font-size:12px;white-space:nowrap}
+.prize-row .rank{flex:0 0 34px;font-size:15px;white-space:nowrap}
+.prize-row:active{transform:scale(.985)}
+.prize-chev{flex:none;color:var(--muted);font-size:14px;width:16px;text-align:center}
+.prize-build{padding:10px 2px 14px;border-bottom:1px solid var(--border)}
+.prize-row{gap:4px}
+.prize-row .face .main{width:36px;height:50px}
+.prize-row .face .sub{width:26px;height:37px}
+.prize-row .win-cell{width:84px}
+.prize-row .deck-name{white-space:normal;line-height:1.25;font-size:14px}
+.prize-row .deck-sub span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}

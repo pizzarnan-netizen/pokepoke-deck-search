@@ -20,6 +20,7 @@
 // 出力:
 //   data/index.json          環境一覧と生成状況
 //   data/env-{key}.json      環境ごとのスナップショット（デッキ統計）
+//   data/latest-prizes.json  直近（昨日・今日 JST）の大会ベスト4と構築
 //   data/cards.json          全カード検索用カタログ
 //   data/cards-fallback.json カードDB取得失敗時のフォールバック（取得成功時に更新）
 
@@ -741,6 +742,128 @@ function buildDeckStats(ctx, g, totalPlayers) {
   };
 }
 
+
+// ---------------------------------------------------------------------------
+// 最新入賞: 直近（昨日・今日 JST）の大会ベスト4
+// ---------------------------------------------------------------------------
+function jstDateOf(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return String(iso).slice(0, 10);
+  return new Date(d.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+async function buildLatestPrizes(ctx, allTournaments) {
+  const today = todayJst();
+  const yesterday = addDays(today, -1);
+  const candidates = allTournaments
+    .filter((t) => {
+      const d = jstDateOf(t.date);
+      return (d === today || d === yesterday) && t.format !== 'CUSTOM' && t.players >= MIN_PLAYERS;
+    })
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.players - a.players);
+  console.log(`\n=== 最新入賞（${yesterday} 〜 ${today}）候補大会: ${candidates.length}件 ===`);
+
+  const jpOf = (n) => ctx.jp.cardOverrides[n] ?? ctx.jp.jpNames[n] ?? n;
+  const typeOf = (n) => ctx.cardDb.byName.get(n)?.[0]?.subtype;
+
+  const tournaments = [];
+  const withStandings = await mapLimit(candidates, CONCURRENCY, async (t) => {
+    const standings = await fetchTournamentDetail(ctx, t, 'standings');
+    return { tournament: t, standings: Array.isArray(standings) ? standings : [] };
+  });
+  for (const { tournament: t, standings } of withStandings) {
+    const entries = [];
+    for (const s of standings) {
+      if (!(s.placing >= 1 && s.placing <= 4)) continue;
+      const rawName = s.deck?.name?.trim();
+      const cards = decklistCards(s);
+      const rawCards = decklistCards(s, false);
+      if (!rawName || !cards.length) continue;
+      const key = deckKey(rawName);
+      const override = ctx.jp.deckOverrides[key] ?? {};
+      const pokemonNames = cards.filter((c) => c.kind === 'pokemon').map((c) => c.name);
+      let components;
+      if (override.face?.length) {
+        components = override.face;
+      } else {
+        components = segmentDeckName(rawName, pokemonNames)
+          ?? cards.filter((c) => c.kind === 'pokemon')
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 2).map((c) => c.name);
+      }
+      const faceNames = components.slice(0, 3);
+      if (faceNames.length < 3) {
+        const core = cards
+          .filter((c) => c.kind === 'pokemon' && !faceNames.includes(c.name)
+            && !faceNames.some((f) => isPreEvolutionOrSameSpecies(c.name, f, ctx.preMap)))
+          .sort((a, b) => {
+            const da = ctx.cardDb.byName.get(a.name)?.[0];
+            const db = ctx.cardDb.byName.get(b.name)?.[0];
+            return Number(db?.mega ?? false) - Number(da?.mega ?? false)
+              || Number(db?.ex ?? false) - Number(da?.ex ?? false)
+              || b.count - a.count || a.name.localeCompare(b.name);
+          })[0];
+        if (core) faceNames.push(core.name);
+      }
+      const cardObjOf = (c) => makeCardObject(ctx, {
+        nameEn: c.name, kind: c.kind, count: c.count,
+        adoptPct: null, avg: null, printing: { set: c.set, number: c.number },
+      });
+      const face = faceNames.map((n) => {
+        const inDeck = cards.find((c) => c.name === n);
+        return inDeck ? cardObjOf(inDeck)
+          : makeCardObject(ctx, { nameEn: n, count: 1, adoptPct: null, avg: null, printing: null });
+      });
+      let energy = override.energy ?? null;
+      if (!energy) {
+        const mainType = TYPE_JP[typeOf(faceNames[0])];
+        const partnerType = faceNames[1] ? TYPE_JP[typeOf(faceNames[1])] : null;
+        if (mainType) energy = [mainType];
+        else if (partnerType) energy = [partnerType];
+        else {
+          const weights = new Map();
+          for (const c of cards) {
+            if (c.kind !== 'pokemon') continue;
+            const jp = TYPE_JP[typeOf(c.name)];
+            if (jp) weights.set(jp, (weights.get(jp) ?? 0) + c.count);
+          }
+          const top = [...weights.entries()].sort((a, b) => b[1] - a[1])[0];
+          energy = top ? [top[0]] : [];
+        }
+      }
+      const record = s.record ?? { wins: 0, losses: 0, ties: 0 };
+      const wins = record.wins ?? 0, losses = record.losses ?? 0, ties = record.ties ?? 0;
+      entries.push({
+        id: `${t.id}-${s.placing}-${s.player ?? s.name ?? ''}`,
+        placing: s.placing,
+        player: s.name ?? s.player ?? '',
+        deckKey: key,
+        nameEn: override.nameEn ?? rawName,
+        nameJp: override.nameJp ?? components.slice(0, 2).map(jpOf).join('+'),
+        energy,
+        face,
+        wins, losses, ties,
+        winPct: wins + losses > 0 ? round1((wins / (wins + losses)) * 100) : null,
+        cards: rawCards.map(cardObjOf),
+      });
+    }
+    entries.sort((a, b) => a.placing - b.placing);
+    if (entries.length) {
+      tournaments.push({
+        id: t.id, name: t.name, date: jstDateOf(t.date),
+        players: t.players, entries,
+      });
+    }
+  }
+  const total = tournaments.reduce((sum, t) => sum + t.entries.length, 0);
+  console.log(`最新入賞: ${tournaments.length}大会 / ${total}件`);
+  return {
+    generatedAt: new Date().toISOString(),
+    fromDate: yesterday, toDate: today,
+    tournaments, total,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // 全カード検索用カタログ data/cards.json（同名の別印刷も別行）
 // ---------------------------------------------------------------------------
@@ -814,6 +937,8 @@ async function main() {
     targets = [currentEnv, last7Env];
     const missing = pastEnvs.filter((e) => !isGenerated(e));
     targets.push(...(args.maxPast > 0 ? missing.slice(0, args.maxPast) : missing));
+  } else if (envArg === 'prizes') {
+    targets = [];
   } else if (envArg === 'current') {
     targets = [currentEnv];
   } else if (envArg === 'last7') {
@@ -850,7 +975,7 @@ async function main() {
 
   await writeCardsCatalog(ctx);
 
-  if (targets.length) {
+  {
     const allTournaments = await fetchTournaments();
     console.log(`大会一覧: ${allTournaments.length}件`);
     for (const env of targets) {
@@ -858,6 +983,9 @@ async function main() {
       await writeJson(path.join(DATA_DIR, `env-${env.key}.json`), snapshot);
       console.log(`data/env-${env.key}.json を書き出しました`);
     }
+    const latest = await buildLatestPrizes(ctx, allTournaments);
+    await writeJson(path.join(DATA_DIR, 'latest-prizes.json'), latest);
+    console.log('data/latest-prizes.json を書き出しました');
   }
 
   await writeIndex(environments);

@@ -24,7 +24,7 @@ const S = {
   loading: true,
   refreshedAt: (() => { try { return localStorage.getItem('refreshedAt'); } catch (e) { return null; } })(),
   view: 'ranking',      // 'ranking' | 'detail'
-  tab: 'share',         // 'share' | 'win' | 'exp' | 'matrix'
+  tab: 'share',         // 'share' | 'win' | 'exp' | 'matrix' | 'prizes'
   query: '',
   deckKey: null,
   detailStack: [],      // 相性表から辿った前のデッキ
@@ -38,6 +38,10 @@ const S = {
   matrixExtra: '',      // 11行目・11列目に入れるデッキkey
   matrixExtraOpen: false,
   zoom: null,           // {card}
+  prizes: null,         // data/latest-prizes.json
+  prizesLoading: false,
+  prizesError: false,
+  prizeOpen: new Set(), // 展開中の入賞エントリid
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
@@ -187,12 +191,26 @@ async function refreshData() {
   S.loading = true; render();
   S.catalog = null;
   await loadIndex(true);
+  await loadPrizes(true);
   if (S.envKey) {
     const snap = await loadSnapshot(S.envKey, true);
     S.snap = (snap && snap !== 'unavailable') ? snap : null;
   }
   S.refreshedAt = new Date().toISOString(); try { localStorage.setItem('refreshedAt', S.refreshedAt); } catch (e) {}
   S.loading = false; render();
+}
+async function loadPrizes(force) {
+  if (S.prizesLoading) return;
+  if (S.prizes && !force) return;
+  S.prizesLoading = true;
+  try {
+    S.prizes = await fetchJson('data/latest-prizes.json', force);
+    S.prizesError = false;
+  } catch (e) {
+    if (!S.prizes) S.prizesError = true;
+  }
+  S.prizesLoading = false;
+  if (S.tab === 'prizes' && S.view === 'ranking') render();
 }
 async function loadCatalog() {
   if (S.catalog || S.catalogLoading) return;
@@ -207,8 +225,9 @@ async function loadCatalog() {
 const RANK_TABS = [
   { key: 'share', label: '使用率順' },
   { key: 'win', label: '勝率順' },
-  { key: 'exp', label: '環境期待勝率順' },
-  { key: 'matrix', label: '相性マトリクス' },
+  { key: 'exp', label: '期待勝率順' },
+  { key: 'matrix', label: 'マトリクス' },
+  { key: 'prizes', label: '最新入賞' },
 ];
 function currentEnv() { return (S.index?.environments || []).find(e => e.current); }
 function envLabel(e) { return e.label + (e.code ? ' ' + e.code : ''); }
@@ -232,7 +251,9 @@ function headerHtml() {
   h += `<button class="env-btn" data-action="refresh">更新</button></div>`;
   // 集計行
   const env = envs.find(e => e.key === S.envKey);
-  if (S.snap) {
+  if (S.tab === 'prizes' && S.prizes) {
+    h += `<div class="meta-line"><b>${num(S.prizes.tournaments?.length)}大会</b>・ベスト4 <b>${num(S.prizes.total)}件</b>・Limitless・更新 ${esc(fmtDateTime(S.refreshedAt || S.prizes.generatedAt))}</div>`;
+  } else if (S.snap) {
     h += `<div class="meta-line"><b>${num(S.snap.tournaments)}大会</b>・<b>${num(S.snap.players)}人</b>・Limitless・更新 ${esc(fmtDateTime(S.refreshedAt || S.snap.fetchedAt))}</div>`;
   } else if (env) {
     h += `<div class="meta-line">${esc(envLabel(env))}${env.startDate ? '（' + esc(env.startDate) + '〜' + esc(env.endDate || '') + '）' : ''}</div>`;
@@ -240,7 +261,7 @@ function headerHtml() {
     h += '<div class="meta-line">Limitless大会結果</div>';
   }
   h += tabRowHtml(RANK_TABS.map(t => ({ ...t, active: S.tab === t.key, action: 'tab' })));
-  if (S.tab !== 'matrix') {
+  if (S.tab !== 'matrix' && S.tab !== 'prizes') {
     h += `<div class="search-row"><div class="search-box">
       <input id="deck-search" type="search" placeholder="デッキ名で検索（ひらがな可）" value="${esc(S.query)}" autocomplete="off">
       ${S.query ? '<button class="search-clear" data-action="clear-query" aria-label="検索をクリア">×</button>' : ''}
@@ -250,15 +271,16 @@ function headerHtml() {
 }
 function tabRowHtml(tabs) {
   return '<div class="tab-row" role="tablist">' + tabs.map(t =>
-    `<button class="tab ${t.active ? 'active' : ''} ${t.cls || ''}" role="tab" aria-selected="${!!t.active}" data-action="${t.action}" data-key="${esc(t.key || '')}">${esc(t.label)}</button>`
+    `<button class="tab ${t.active ? 'active' : ''} ${t.cls || ''}" ${t.flex ? `style="flex:${t.flex}"` : ''} role="tab" aria-selected="${!!t.active}" data-action="${t.action}" data-key="${esc(t.key || '')}">${esc(t.label)}</button>`
   ).join('') + '</div>';
 }
 function bottomBarHtml() {
   if (S.view === 'detail') {
     return tabRowHtml([
-      { key: '', label: '‹ 戻る', action: 'back', cls: 'back' },
-      { key: 'build', label: '構築・入れ替え候補', action: 'detail-tab', active: S.detailTab === 'build' },
+      { key: '', label: '‹ 戻る', action: 'back', cls: 'back narrow' },
+      { key: 'build', label: '構築・入れ替え候補', action: 'detail-tab', active: S.detailTab === 'build', flex: 1.6 },
       { key: 'match', label: '相性表', action: 'detail-tab', active: S.detailTab === 'match' },
+      { key: 'prizes', label: '最新入賞', action: 'tab' },
     ]);
   }
   return tabRowHtml(RANK_TABS.map(t => ({ ...t, active: S.tab === t.key, action: 'tab' })));
@@ -299,6 +321,7 @@ function filteredDecks() {
   });
 }
 function rankingHtml() {
+  if (S.tab === 'prizes') return prizesHtml();
   if (!S.snap) return unavailableHtml();
   if (S.tab === 'matrix') return matrixHtml();
   const rows = filteredDecks();
@@ -332,7 +355,7 @@ function rankingHtml() {
 }
 function updateSearchCount() {
   const el = $('#search-count');
-  if (!el || !S.snap || S.tab === 'matrix') return;
+  if (!el || !S.snap || S.tab === 'matrix' || S.tab === 'prizes') return;
   const total = (S.snap.decks || []).length;
   el.textContent = S.query ? `${filteredDecks().length}件 / 全${total}件` : `全${total}件`;
 }
@@ -345,6 +368,62 @@ function unavailableHtml() {
   const env = (S.index?.environments || []).find(e => e.key === S.envKey);
   return `<div class="empty-msg"><div class="big">${esc(env ? envLabel(env) : '')} は未生成です</div>
     この環境の集計データはまだ生成されていません。他の環境を選んでください。</div>`;
+}
+
+
+/* ---------------- 最新入賞 ---------------- */
+function prizeDateLabel(dateStr) {
+  const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  const y = new Date(Date.now() + 9 * 3600 * 1000 - 86400000).toISOString().slice(0, 10);
+  const md = dateStr ? `${Number(dateStr.slice(5, 7))}/${Number(dateStr.slice(8, 10))}` : '';
+  if (dateStr === today) return `今日 ${md}`;
+  if (dateStr === y) return `昨日 ${md}`;
+  return md;
+}
+function prizesHtml() {
+  if (S.prizesLoading && !S.prizes) {
+    return '<div class="skeleton">' + '<div class="sk-row"><div class="sk-card"></div><div class="sk-lines"><div class="sk-line w60"></div><div class="sk-line w40"></div></div><div class="sk-num"></div></div>'.repeat(6) + '</div>';
+  }
+  if (!S.prizes || !(S.prizes.tournaments || []).length) {
+    return `<div class="empty-msg"><div class="big">最新入賞はまだありません</div>
+      昨日・今日の大会結果が集計されると表示されます。
+      <br><button class="retry-btn" data-action="refresh">再読み込み</button></div>`;
+  }
+  let h = '';
+  for (const t of S.prizes.tournaments) {
+    h += `<div class="prize-tourney"><span class="prize-date">${esc(prizeDateLabel(t.date))}</span>
+      <span class="prize-tname">${esc(t.name)}</span>
+      <span class="prize-players">${num(t.players)}人</span></div>`;
+    for (const e of t.entries || []) {
+      const open = S.prizeOpen.has(e.id);
+      h += `<button class="deck-row prize-row" data-action="prize-toggle" data-key="${esc(e.id)}" aria-expanded="${open}">
+        <div class="rank ${e.placing === 1 ? 'top' : ''}">${e.placing}位</div>
+        ${faceHtml(e, false)}
+        ${energyColHtml(e)}
+        <div class="deck-main">
+          <div class="deck-name">${esc(e.nameJp || e.nameEn)}</div>
+          <div class="deck-sub"><span>${esc(e.player)}</span></div>
+        </div>
+        <div class="win-cell">
+          <div class="win-head"><span class="win-pct">${pct1(e.winPct)}</span></div>
+          ${winBarHtml(e.winPct ?? 0)}
+          <div class="win-record">${e.wins}勝 ${e.losses}敗 ${e.ties}分</div>
+        </div>
+        <div class="prize-chev">${open ? '▴' : '▾'}</div>
+      </button>`;
+      if (open) {
+        h += '<div class="prize-build"><div class="card-grid">';
+        for (const c of e.cards || []) {
+          registerCard(c);
+          h += `<div class="grid-card">${cardImgHtml(c, '', true)}
+            <div class="cname">${esc(c.nameJp || c.nameEn)}</div>
+            <div class="adopt">${c.count}枚</div></div>`;
+        }
+        h += '</div></div>';
+      }
+    }
+  }
+  return h;
 }
 
 /* ---------------- matrix ---------------- */
@@ -724,7 +803,14 @@ document.addEventListener('click', e => {
     case 'refresh': refreshData(); break;
     case 'tab':
       S.tab = actEl.dataset.key; S.view = 'ranking'; S.deckKey = null; S.detailStack = [];
+      if (S.tab === 'prizes') loadPrizes();
       render(); window.scrollTo(0, 0); break;
+    case 'prize-toggle': {
+      const id = actEl.dataset.key;
+      if (S.prizeOpen.has(id)) S.prizeOpen.delete(id); else S.prizeOpen.add(id);
+      $('#main').innerHTML = prizesHtml();
+      break;
+    }
     case 'clear-query': S.query = ''; render(); break;
     case 'open-deck': openDeck(actEl.dataset.key); break;
     case 'back': goBack(); break;
