@@ -333,3 +333,37 @@ html[lang="en"] .tab{font-size:12px}
 html[lang="en"] .stat-box .lab{font-size:10px}
 html[lang="en"] .energy-pick button{font-size:9px}
 html[lang="en"] .badge-ref{font-size:9px}
+
+/* ---------- マイページ ---------- */
+.my-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px}
+.my-flash{background:#1d3325;border:1px solid var(--good);color:#b7e6c8;border-radius:var(--radius);padding:8px 12px;margin-top:12px;font-size:13px;font-weight:600}
+.profile-card{display:flex;align-items:center;gap:12px}
+.profile-main{flex:1}
+.profile-main .lab{color:var(--muted);font-size:12px}
+.profile-main .val{font-size:30px;font-weight:800;line-height:1.2}
+.profile-main .sub{color:var(--muted);font-size:12px}
+.profile-side{color:var(--muted);font-size:13px;text-align:right}
+.my-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.my-chip{border:1px solid var(--border);background:var(--surface2);color:var(--muted);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600}
+.my-chip.on{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+.opp-label{font-size:13px;color:var(--muted);margin-bottom:8px}
+.opp-label b{color:var(--text)}
+.opp-list{max-height:38vh;margin:6px 0 0}
+.result-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.result-btn{height:48px;border-radius:var(--radius);font-weight:800;font-size:16px;border:1px solid var(--border);background:var(--surface2)}
+.result-btn.win{background:#1d4d2e;border-color:var(--good);color:#b7e6c8}
+.result-btn.lose{background:#4d1d1d;border-color:var(--bad);color:#f3c2c2}
+.result-btn:active{transform:scale(.98)}
+.deck-row.static{cursor:default}
+.deck-row.static:active{transform:none;background:none}
+.setting-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;font-size:14px}
+.setting-btn{flex:none;height:36px;padding:0 20px}
+.btn.danger{color:#f3c2c2;border-color:#6b2a2a}
+label.btn{cursor:pointer}
+.hist-row{display:flex;align-items:center;gap:8px;padding:7px 2px;border-bottom:1px solid var(--border);font-size:13px}
+.hist-res{flex:none;font-weight:800;width:52px}
+.hist-res.w{color:var(--good)} .hist-res.l{color:var(--bad)} .hist-res.d{color:var(--muted)}
+.hist-opp{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hist-date{flex:none;color:var(--muted);font-size:11px}
+.hist-del{flex:none;color:var(--muted);font-size:18px;padding:2px 8px}
+.note{color:var(--muted);font-size:13px;padding:4px 2px}

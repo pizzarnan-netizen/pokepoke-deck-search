@@ -50,6 +50,23 @@ const STR = {
     zoomLabel: name => name + 'を拡大', energyAlt: name => name + 'エネルギー',
     decrease: '減らす', increase: '増やす', add: '追加',
     qrError: name => `「${name}」のQR用番号が未登録のため生成できません`,
+    mypage: 'マイページ', profile: 'プロフィール', overallWin: '総合勝率',
+    myDecks: '自分のデッキ', newDeck: '＋ 新規登録', noMyDecks: 'まだデッキがありません',
+    noMyDecksSub: '新規登録、または構築画面から保存できます。',
+    recordMatch: '戦績を記録', win: '勝ち', lose: '負け', draw: '引き分け',
+    opponent: '相手デッキ', oppSearchPh: '相手デッキを検索', other: 'その他',
+    oppMemoPh: '相手デッキ名（メモ）', recorded: '記録しました',
+    deckNamePh: 'デッキ名', save: '保存', saveToMy: 'マイページに保存',
+    edit: '編集', deleteDeck: 'デッキを削除', confirmDeleteDeck: 'このデッキと戦績を削除しますか？',
+    matchupTable: '相手別相性', history: '対戦履歴', noMatches: 'まだ対戦記録がありません',
+    settings: '設定', language: '言語', exportData: 'エクスポート', importData: 'インポート',
+    importConfirm: (d, m) => `デッキ${d}件・戦績${m}件を読み込みます。現在のデータは置き換わります。よろしいですか？`,
+    importFail: '読み込めませんでした。ファイルを確認してください。',
+    imported: '読み込みました', needName: 'デッキ名を入れてください',
+    needCards: 'カードを1枚以上入れてください', deleteMatch: '記録を削除',
+    decksCount: n => 'デッキ ' + n + '件', matchesCount: n => n + '戦',
+    editDeck: 'デッキ編集', newDeckTitle: '新規デッキ登録', vs: 'vs',
+    savedDeck: '保存しました', total: '合計', cardsInDeck: '構築',
   },
   en: {
     title: 'Poké Pocket Deck Search', refresh: 'Refresh', pastEnv: 'Past formats', currentEnv: 'Current format',
@@ -84,6 +101,23 @@ const STR = {
     zoomLabel: name => 'Enlarge ' + name, energyAlt: name => name + ' Energy',
     decrease: 'Decrease', increase: 'Increase', add: 'Add',
     qrError: name => `Cannot generate QR: no QR number registered for "${name}"`,
+    mypage: 'My Page', profile: 'Profile', overallWin: 'Overall win rate',
+    myDecks: 'My decks', newDeck: '+ New deck', noMyDecks: 'No decks yet',
+    noMyDecksSub: 'Create one, or save from a build screen.',
+    recordMatch: 'Record a match', win: 'Win', lose: 'Loss', draw: 'Draw',
+    opponent: 'Opponent deck', oppSearchPh: 'Search opponent deck', other: 'Other',
+    oppMemoPh: 'Opponent deck name (memo)', recorded: 'Recorded',
+    deckNamePh: 'Deck name', save: 'Save', saveToMy: 'Save to My Page',
+    edit: 'Edit', deleteDeck: 'Delete deck', confirmDeleteDeck: 'Delete this deck and its match records?',
+    matchupTable: 'Matchups by opponent', history: 'Match history', noMatches: 'No matches recorded yet',
+    settings: 'Settings', language: 'Language', exportData: 'Export', importData: 'Import',
+    importConfirm: (d, m) => `Import ${d} decks and ${m} matches? Current data will be replaced.`,
+    importFail: 'Could not import. Please check the file.',
+    imported: 'Imported', needName: 'Please enter a deck name',
+    needCards: 'Please add at least one card', deleteMatch: 'Delete record',
+    decksCount: n => n + ' decks', matchesCount: n => n + ' games',
+    editDeck: 'Edit deck', newDeckTitle: 'New deck', vs: 'vs',
+    savedDeck: 'Saved', total: 'Total', cardsInDeck: 'Build',
   },
 };
 /* 環境（拡張）名の英語表記。コードも併記するので未訳でも識別できる */
@@ -137,6 +171,12 @@ const S = {
   prizesLoading: false,
   prizesError: false,
   prizeOpen: new Set(), // 展開中の入賞エントリid
+  myDeckId: null,
+  myEdit: null,
+  recordDeckId: null,
+  oppQuery: '', oppOpen: false, oppMemo: '',
+  oppSel: { key: '__other__', nameJp: '', nameEn: '', face: [], energy: [] },
+  myFlash: '',
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
@@ -149,7 +189,7 @@ function navState() {
     envKey: S.envKey, view: S.view, tab: S.tab,
     deckKey: S.deckKey, detailStack: [...S.detailStack],
     detailTab: S.detailTab, matchSort: S.matchSort,
-    matrixExtra: S.matrixExtra,
+    matrixExtra: S.matrixExtra, myDeckId: S.myDeckId,
     zoomId: S.zoom ? cardId(S.zoom.card) : null,
   };
 }
@@ -177,6 +217,8 @@ async function restoreHistory(st) {
   S.detailTab = st.detailTab || 'build';
   S.matchSort = st.matchSort || 'games';
   S.matrixExtra = st.matrixExtra || '';
+  S.myDeckId = st.myDeckId || null;
+  if (S.view === 'myedit') S.view = 'mypage';
   S.matrixSel = null; S.matrixExtraOpen = false; S.candQuery = '';
   S.zoom = (st.zoomId && cardRegistry.get(st.zoomId)) ? { card: cardRegistry.get(st.zoomId) } : null;
   if (envChanged || !S.snap) {
@@ -188,6 +230,7 @@ async function restoreHistory(st) {
   if (S.view === 'detail' && !(S.snap && S.snap._byKey.has(S.deckKey))) {
     S.view = 'ranking'; S.deckKey = null; S.detailStack = [];
   }
+  if (S.view === 'mydeck' && !MY.decks.some(d => d.id === S.myDeckId)) S.view = 'mypage';
   if (S.tab === 'prizes') loadPrizes();
   restoringHistory = false;
   render();
@@ -230,13 +273,18 @@ function deckName(deck) {
   if (face.length) return face.join(' + ');
   return deck.nameEn || deck.nameJp || '';
 }
+function deckNameEnOf(deck) {
+  const parts = deck.nameJp ? deck.nameJp.split('+').length : 1;
+  const face = (deck.face || []).slice(0, parts).map(c => c.nameEn).filter(Boolean);
+  return face.length ? face.join(' + ') : (deck.nameEn || '');
+}
 function energyName(jp) { const e = energyByJp[jp]; return e ? (isEn() ? e.en : e.jp) : jp; }
 function langBtnHtml() {
   return `<button class="lang-btn" data-action="lang" aria-label="Language / 言語">` +
     `<span class="${isEn() ? 'on' : ''}">EN</span><span class="sep">/</span><span class="${isEn() ? '' : 'on'}">JP</span></button>`;
 }
 function titleRowHtml() {
-  return `<div class="title-row"><div class="app-title">${esc(t('title'))}</div>${langBtnHtml()}</div>`;
+  return `<div class="title-row"><div class="app-title">${esc(t('title'))}</div></div>`;
 }
 function applyLang() {
   try {
@@ -407,6 +455,7 @@ async function loadCatalog() {
   catch (e) { S.catalog = []; }
   S.catalogLoading = false;
   renderCandResults();
+  renderMyCandResults();
 }
 
 /* ---------------- header / tabs ---------------- */
@@ -424,6 +473,15 @@ function envLabel(e) {
 }
 
 function headerHtml() {
+  if (S.view === 'mypage' || S.view === 'mydeck' || S.view === 'myedit') {
+    const label = S.view === 'mypage' ? t('mypage')
+      : S.view === 'myedit' ? (S.myEdit && S.myEdit.id ? t('editDeck') : t('newDeckTitle'))
+      : ((MY.decks.find(d => d.id === S.myDeckId) || {}).name || t('mypage'));
+    return titleRowHtml() + tabRowHtml([
+      { key: '', label: t('back'), action: 'back', cls: 'back' },
+      { key: 'mypage', label, action: 'my-open', active: true },
+    ]);
+  }
   if (S.view === 'detail' && S.snap && S.snap._byKey.get(S.deckKey)) return titleRowHtml() + detailHeaderHtml();
   const envs = S.index?.environments || [];
   const last7 = envs.find(e => e.key === 'last7');
@@ -439,7 +497,7 @@ function headerHtml() {
     h += `<option value="${esc(e.key)}" ${S.envKey === e.key ? 'selected' : ''}>${esc(envLabel(e))}${e.available === false ? t('notGenerated') : ''}</option>`;
   }
   h += '</select>';
-  h += `<button class="env-btn" data-action="refresh">${esc(t('refresh'))}</button></div>`;
+  h += `<button class="env-btn" data-action="my-open">${esc(t('mypage'))}</button></div>`;
   // 集計行
   const env = envs.find(e => e.key === S.envKey);
   if (S.tab === 'prizes' && S.prizes) {
@@ -790,6 +848,8 @@ function buildBarHtml(deck, build) {
   h += `</div><div class="build-actions">
     <button class="btn" data-action="reset-build">${esc(t('reset'))}</button>
     <button class="btn primary" data-action="make-qr" ${canQr ? '' : 'disabled'}>${esc(t('makeQr'))}</button>
+  </div><div class="build-actions">
+    <button class="btn" data-action="save-to-my">${esc(t('saveToMy'))}</button>
   </div><div id="qr-area"></div></div>`;
   return h;
 }
@@ -903,18 +963,434 @@ function matchupHtml(deck) {
   return h;
 }
 
+/* ---------------- マイページ（端末内保存） ---------------- */
+const MY_KEY = 'mypage-v1';
+function loadMy() {
+  try {
+    const raw = localStorage.getItem(MY_KEY);
+    if (raw) {
+      const d = JSON.parse(raw);
+      if (d && Array.isArray(d.decks) && Array.isArray(d.matches)) return d;
+    }
+  } catch (e) {}
+  return { version: 1, decks: [], matches: [] };
+}
+let MY = (typeof localStorage !== 'undefined') ? loadMy() : { version: 1, decks: [], matches: [] };
+function saveMy() { try { localStorage.setItem(MY_KEY, JSON.stringify(MY)); } catch (e) {} }
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+function slimCard(c, count) {
+  return {
+    nameEn: c.nameEn || '', nameJp: c.nameJp || '', kind: c.kind || 'pokemon',
+    set: c.set || null, number: c.number ?? null, qrNr: c.qrNr ?? null,
+    imageJp: c.imageJp || c.imageUrl || '', imageEn: c.imageEn || '',
+    count: count ?? c.count ?? 1,
+  };
+}
+function myDeckById(id) { return MY.decks.find(d => d.id === id) || null; }
+function myStats(deckId) {
+  const st = { w: 0, l: 0, d: 0 };
+  for (const m of MY.matches) {
+    if (deckId && m.deckId !== deckId) continue;
+    if (m.result === 'w') st.w++; else if (m.result === 'l') st.l++; else st.d++;
+  }
+  st.games = st.w + st.l + st.d;
+  st.rate = st.games ? (st.w / st.games) * 100 : null;
+  return st;
+}
+function myFaceCards(deck) {
+  const pokes = (deck.cards || []).filter(c => c.kind !== 'trainer');
+  const sorted = [...pokes].sort((a, b) =>
+    ((/ex$/.test(b.nameEn || '') ? 1 : 0) - (/ex$/.test(a.nameEn || '') ? 1 : 0)) ||
+    ((b.count || 1) - (a.count || 1)));
+  return sorted.slice(0, 3);
+}
+function myFaceHtml(deck) { return faceHtml({ face: myFaceCards(deck) }, false); }
+function oppDisplayName(m) {
+  if (m.oppKey === '__other__') return m.memo || t('other');
+  return isEn() ? (m.oppNameEn || m.oppNameJp || t('other')) : (m.oppNameJp || m.oppNameEn || t('other'));
+}
+function flashHtml() {
+  return S.myFlash ? `<div class="my-flash">${esc(S.myFlash)}</div>` : '';
+}
+
+/* --- 相手デッキ選択（検索付きプルダウン） --- */
+function oppCandidates() {
+  const decks = S.snap ? S.snap._sorted.share : [];
+  const q = normalizeSearch(S.oppQuery);
+  const list = !q ? decks : decks.filter(d => {
+    const hay = [d.nameJp, d.nameEn, ...(d.face || []).flatMap(c => [c.nameJp, c.nameEn])]
+      .map(normalizeSearch).join('|');
+    return hay.includes(q);
+  });
+  return list.slice(0, 30);
+}
+function oppListHtml() {
+  let h = '<div class="matrix-extra-list opp-list">';
+  h += `<button class="matrix-extra-row ${S.oppSel.key === '__other__' ? 'sel' : ''}" data-action="opp-pick" data-key="__other__"><span class="none-label">${esc(t('other'))}</span></button>`;
+  for (const d of oppCandidates()) {
+    h += `<button class="matrix-extra-row ${S.oppSel.key === d.key ? 'sel' : ''}" data-action="opp-pick" data-key="${esc(d.key)}">${faceHtml(d, false)}<span class="nm">${esc(deckName(d))}</span><span class="sh">${pct1(d.sharePct)}</span></button>`;
+  }
+  return h + '</div>';
+}
+function recordSectionHtml(fixedDeckId) {
+  if (!MY.decks.length) return '';
+  if (!fixedDeckId && !myDeckById(S.recordDeckId)) S.recordDeckId = MY.decks[0].id;
+  const deckId = fixedDeckId || S.recordDeckId;
+  let h = `<div class="section"><h2>${esc(t('recordMatch'))}</h2><div class="my-card">`;
+  if (!fixedDeckId && MY.decks.length > 1) {
+    h += '<div class="my-chips">' + MY.decks.map(d =>
+      `<button class="my-chip ${d.id === deckId ? 'on' : ''}" data-action="record-deck" data-key="${esc(d.id)}">${esc(d.name)}</button>`).join('') + '</div>';
+  }
+  const selName = S.oppSel.key === '__other__' ? t('other')
+    : (isEn() ? (S.oppSel.nameEn || S.oppSel.nameJp) : (S.oppSel.nameJp || S.oppSel.nameEn));
+  h += `<div class="opp-label">${esc(t('opponent'))}：<b>${esc(selName)}</b></div>`;
+  h += `<div class="search-box"><input id="opp-search" type="search" placeholder="${esc(t('oppSearchPh'))}" value="${esc(S.oppQuery)}" autocomplete="off"></div>`;
+  h += `<div id="opp-list">${S.oppOpen ? oppListHtml() : ''}</div>`;
+  if (S.oppSel.key === '__other__') {
+    h += `<div class="search-box" style="margin-top:8px"><input id="opp-memo" type="text" placeholder="${esc(t('oppMemoPh'))}" value="${esc(S.oppMemo)}" autocomplete="off"></div>`;
+  }
+  h += `<div class="result-btns">
+    <button class="result-btn win" data-action="my-record" data-result="w" data-deck="${esc(deckId)}">${esc(t('win'))}</button>
+    <button class="result-btn lose" data-action="my-record" data-result="l" data-deck="${esc(deckId)}">${esc(t('lose'))}</button>
+    <button class="result-btn draw" data-action="my-record" data-result="d" data-deck="${esc(deckId)}">${esc(t('draw'))}</button>
+  </div></div></div>`;
+  return h;
+}
+function recordMatch(deckId, result) {
+  if (!myDeckById(deckId)) return;
+  MY.matches.push({
+    id: uid(), deckId, result,
+    oppKey: S.oppSel.key,
+    oppNameJp: S.oppSel.nameJp || '', oppNameEn: S.oppSel.nameEn || '',
+    oppFace: (S.oppSel.face || []).map(c => slimCard(c, 1)),
+    oppEnergy: [...(S.oppSel.energy || [])],
+    memo: S.oppSel.key === '__other__' ? S.oppMemo.trim() : '',
+    at: new Date().toISOString(),
+  });
+  saveMy();
+  S.myFlash = t('recorded') + '（' + t(result === 'w' ? 'win' : result === 'l' ? 'lose' : 'draw') + '）';
+  render();
+}
+
+/* --- マイページ本体 --- */
+function mypageHtml() {
+  const all = myStats(null);
+  let h = flashHtml();
+  h += `<div class="section"><h2>${esc(t('profile'))}</h2><div class="my-card profile-card">
+    <div class="profile-main"><div class="lab">${esc(t('overallWin'))}</div>
+    <div class="val">${all.rate == null ? '—' : pct1(all.rate)}</div>
+    <div class="sub">${esc(t('record')(all.w, all.l, all.d))}・${esc(t('matchesCount')(all.games))}</div></div>
+    <div class="profile-side"><div>${esc(t('decksCount')(MY.decks.length))}</div></div>
+  </div></div>`;
+  h += recordSectionHtml(null);
+  h += `<div class="section"><h2>${esc(t('myDecks'))}</h2>`;
+  if (!MY.decks.length) {
+    h += `<div class="empty-msg"><div class="big">${esc(t('noMyDecks'))}</div>${esc(t('noMyDecksSub'))}</div>`;
+  } else {
+    for (const d of MY.decks) {
+      const st = myStats(d.id);
+      h += `<button class="deck-row" data-action="my-deck-open" data-key="${esc(d.id)}">
+        ${myFaceHtml(d)}${energyColHtml(d)}
+        <div class="deck-main"><div class="deck-name">${esc(d.name)}</div>
+        <div class="deck-sub"><span>${esc(t('matchesCount')(st.games))}</span></div></div>
+        <div class="win-cell"><div class="win-head"><span class="win-pct">${st.rate == null ? '—' : pct1(st.rate)}</span></div>
+        ${winBarHtml(st.rate ?? 0)}
+        <div class="win-record">${esc(t('record')(st.w, st.l, st.d))}</div></div>
+      </button>`;
+    }
+  }
+  h += `<div class="build-actions"><button class="btn primary" data-action="my-new">${esc(t('newDeck'))}</button></div></div>`;
+  h += `<div class="section"><h2>${esc(t('settings'))}</h2><div class="my-card">
+    <div class="setting-row"><span>${esc(t('language'))}</span>${langBtnHtml()}</div>
+    <div class="setting-row"><span>${esc(t('refresh'))}</span>
+      <button class="btn setting-btn" data-action="refresh">${esc(t('refresh'))}</button></div>
+    <div class="build-actions">
+      <button class="btn" data-action="my-export">${esc(t('exportData'))}</button>
+      <label class="btn" for="my-import-file">${esc(t('importData'))}</label>
+      <input id="my-import-file" type="file" accept="application/json,.json" hidden>
+    </div></div></div>`;
+  return h;
+}
+
+/* --- 自分のデッキ詳細（相性表・履歴） --- */
+function myDeckHtml() {
+  const deck = myDeckById(S.myDeckId);
+  if (!deck) return mypageHtml();
+  const st = myStats(deck.id);
+  let h = flashHtml();
+  h += `<div class="detail-head" style="padding-top:12px">${myFaceHtml(deck)}
+    <div class="deck-main"><div class="deck-name">${esc(deck.name)}</div>
+    <div class="energy-row">${(deck.energy || []).filter(jp => energyByJp[jp]).map(jp =>
+      `<img src="assets/energy-${energyByJp[jp].file}.png" alt="${esc(t('energyAlt')(energyName(jp)))}">`).join('')}</div></div></div>`;
+  h += '<div class="stat-trio">' +
+    `<div class="stat-box"><div class="lab">${esc(t('winRate'))}</div><div class="val">${st.rate == null ? '—' : pct1(st.rate)}</div><div class="rk">${esc(t('matchesCount')(st.games))}</div></div>` +
+    `<div class="stat-box"><div class="lab">${esc(t('win'))}</div><div class="val">${st.w}</div><div class="rk"> </div></div>` +
+    `<div class="stat-box"><div class="lab">${esc(t('lose'))} / ${esc(t('draw'))}</div><div class="val">${st.l} / ${st.d}</div><div class="rk"> </div></div></div>`;
+  h += recordSectionHtml(deck.id);
+  // 相手別相性
+  const byOpp = new Map();
+  for (const m of MY.matches) {
+    if (m.deckId !== deck.id) continue;
+    const key = m.oppKey === '__other__' ? '__other__:' + (m.memo || '') : m.oppKey;
+    if (!byOpp.has(key)) byOpp.set(key, { m, w: 0, l: 0, d: 0 });
+    const e = byOpp.get(key);
+    if (m.result === 'w') e.w++; else if (m.result === 'l') e.l++; else e.d++;
+  }
+  const rows = [...byOpp.values()].map(e => ({ ...e, games: e.w + e.l + e.d, rate: (e.w / (e.w + e.l + e.d)) * 100 }))
+    .sort((a, b) => b.games - a.games);
+  h += `<div class="section"><h2>${esc(t('matchupTable'))}</h2>`;
+  if (!rows.length) h += `<div class="note">${esc(t('noMatches'))}</div>`;
+  for (const r of rows) {
+    h += `<div class="deck-row static">
+      ${faceHtml({ face: r.m.oppFace || [] }, false)}${energyColHtml({ energy: r.m.oppEnergy || [] })}
+      <div class="deck-main"><div class="deck-name">${esc(oppDisplayName(r.m))}</div>
+      <div class="deck-sub"><span>${esc(t('matchesCount')(r.games))}</span></div></div>
+      <div class="win-cell"><div class="win-head"><span class="win-pct">${pct1(r.rate)}</span></div>
+      ${winBarHtml(r.rate)}
+      <div class="win-record">${esc(t('record')(r.w, r.l, r.d))}</div></div></div>`;
+  }
+  h += '</div>';
+  // 構築
+  h += `<div class="section"><h2>${esc(t('cardsInDeck'))}</h2><div class="card-grid">`;
+  for (const c of deck.cards || []) {
+    registerCard(c);
+    h += `<div class="grid-card">${cardImgHtml(c, '', true)}
+      <div class="cname">${esc(cardName(c))}</div>
+      <div class="adopt">${esc(t('cardsCount')(c.count))}</div></div>`;
+  }
+  h += '</div>';
+  const total = (deck.cards || []).reduce((a, c) => a + (c.count || 0), 0);
+  h += `<div class="build-actions">
+    <button class="btn" data-action="my-edit" data-key="${esc(deck.id)}">${esc(t('edit'))}</button>
+    <button class="btn primary" data-action="my-qr" ${total === 20 && (deck.energy || []).length >= 1 ? '' : 'disabled'}>${esc(t('makeQr'))}</button>
+  </div><div id="qr-area"></div></div>`;
+  // 履歴
+  const hist = MY.matches.filter(m => m.deckId === deck.id).slice(-30).reverse();
+  h += `<div class="section"><h2>${esc(t('history'))}</h2>`;
+  if (!hist.length) h += `<div class="note">${esc(t('noMatches'))}</div>`;
+  for (const m of hist) {
+    const res = m.result === 'w' ? t('win') : m.result === 'l' ? t('lose') : t('draw');
+    h += `<div class="hist-row"><span class="hist-res ${m.result}">${esc(res)}</span>
+      <span class="hist-opp">${esc(t('vs'))} ${esc(oppDisplayName(m))}</span>
+      <span class="hist-date">${esc(fmtDateTime(m.at))}</span>
+      <button class="hist-del" data-action="match-delete" data-key="${esc(m.id)}" aria-label="${esc(t('deleteMatch'))}">×</button></div>`;
+  }
+  h += `<div class="build-actions"><button class="btn danger" data-action="my-delete" data-key="${esc(deck.id)}">${esc(t('deleteDeck'))}</button></div></div>`;
+  return h;
+}
+
+/* --- デッキ編集（新規／編集／構築画面から保存） --- */
+function startMyEdit(src) {
+  const cards = new Map(), order = [];
+  for (const c of src.cards || []) {
+    const card = slimCard(c, c.count);
+    const id = cardId(card);
+    registerCard(card);
+    if (!cards.has(id)) { cards.set(id, { card, count: 0 }); order.push(id); }
+    cards.get(id).count += c.count || 1;
+  }
+  S.myEdit = {
+    id: src.id || null, name: src.name || '',
+    cards, order,
+    energy: new Set((src.energy || []).filter(jp => energyByJp[jp])),
+    query: '',
+  };
+  if (!S.myEdit.energy.size) S.myEdit.energy.add('超');
+  S.view = 'myedit'; S.zoom = null; S.myFlash = '';
+  pushHistory();
+  render(); window.scrollTo(0, 0);
+  if (!S.catalog) loadCatalog();
+}
+function myEditTotal() {
+  let n = 0; for (const e of S.myEdit.cards.values()) n += e.count; return n;
+}
+function myStepperHtml(card) {
+  const entry = S.myEdit.cards.get(cardId(card));
+  const count = entry ? entry.count : 0;
+  let same = 0;
+  for (const [id, e] of S.myEdit.cards) {
+    if (id !== cardId(card) && (e.card.nameEn || e.card.nameJp) === (card.nameEn || card.nameJp)) same += e.count;
+  }
+  const canPlus = count < 2 && count < 2 - same;
+  return `<div class="stepper">
+    <button data-action="my-step" data-delta="-1" data-card="${esc(cardId(card))}" ${count <= 0 ? 'disabled' : ''} aria-label="${esc(t('decrease'))}">−</button>
+    <span class="cnt">${count}</span>
+    <button data-action="my-step" data-delta="1" data-card="${esc(cardId(card))}" ${canPlus ? '' : 'disabled'} aria-label="${esc(t('increase'))}">+</button>
+  </div>`;
+}
+function myEditGridHtml() {
+  let h = '<div class="card-grid">';
+  for (const id of S.myEdit.order) {
+    const { card, count } = S.myEdit.cards.get(id);
+    if (!count && !card._keep) continue;
+    h += `<div class="grid-card ${count === 0 ? 'zero' : ''}">${cardImgHtml(card, '', true)}
+      <div class="cname">${esc(cardName(card))}</div>${myStepperHtml(card)}</div>`;
+  }
+  return h + '</div>';
+}
+function myEditBarHtml() {
+  const total = myEditTotal();
+  const pct = Math.min(100, (total / 20) * 100);
+  const cls = total === 20 ? 'full' : total > 20 ? 'over' : '';
+  let h = `<div class="build-bar"><div class="row1">
+    <div class="build-total"><span class="${total > 20 ? 'over' : ''}">${total}</span> / ${esc(t('cardsCount')(20))}</div>
+    <div class="progress"><i class="${cls}" style="width:${pct}%"></i></div></div>
+    <div class="energy-pick" role="group" aria-label="${esc(t('energyPick'))}">`;
+  for (const e of ENERGY) {
+    h += `<button class="${S.myEdit.energy.has(e.jp) ? 'on' : ''}" data-action="my-energy" data-jp="${e.jp}" aria-pressed="${S.myEdit.energy.has(e.jp)}">
+      <img src="assets/energy-${e.file}.png" alt="">${esc(isEn() ? e.en : e.jp)}</button>`;
+  }
+  h += `</div><div class="build-actions">
+    <button class="btn primary" data-action="my-editor-save">${esc(t('save'))}</button>
+  </div></div>`;
+  return h;
+}
+function myEditHtml() {
+  if (!S.myEdit) return mypageHtml();
+  let h = flashHtml();
+  h += `<div class="section"><div class="search-box">
+    <input id="my-deck-name" type="text" placeholder="${esc(t('deckNamePh'))}" value="${esc(S.myEdit.name)}" autocomplete="off"></div></div>`;
+  h += `<div class="section"><h2>${esc(t('cardsInDeck'))}</h2><div id="my-grid">${myEditGridHtml()}</div>
+    <div id="my-bar">${myEditBarHtml()}</div></div>`;
+  h += `<div class="section"><h2>${esc(t('otherCards'))}</h2>
+    <div class="cand-search"><div class="search-box">
+      <input id="my-card-search" type="search" placeholder="${esc(t('cardSearchPh'))}" value="${esc(S.myEdit.query)}" autocomplete="off">
+    </div></div><div id="my-cand-results"></div></div>`;
+  return h;
+}
+function renderMyCandResults() {
+  const el = $('#my-cand-results');
+  if (!el || S.view !== 'myedit' || !S.myEdit) return;
+  const q = normalizeSearch(S.myEdit.query);
+  if (!q) { el.innerHTML = ''; return; }
+  if (!S.catalog) { el.innerHTML = `<div class="note">${esc(t('loadingCards'))}</div>`; loadCatalog(); return; }
+  const hits = S.catalog.filter(c =>
+    normalizeSearch(c.nameJp).includes(q) || normalizeSearch(c.nameEn).includes(q)).slice(0, 30);
+  if (!hits.length) { el.innerHTML = `<div class="note">${esc(t('noCards'))}</div>`; return; }
+  el.innerHTML = hits.map(c => {
+    registerCard(c);
+    const entry = S.myEdit.cards.get(cardId(c));
+    const count = entry ? entry.count : 0;
+    const sub = [c.set && c.number != null ? esc(c.set) + '-' + esc(c.number) : '', c.kind === 'trainer' ? t('trainer') : t('pokemon')].filter(Boolean).join(' ・ ');
+    return `<div class="cand-row">${cardImgHtml(c, '', true)}
+      <div class="cinfo"><div class="cname">${esc(cardName(c))}</div>
+      <div class="csub">${sub}${count ? ' ・ ' + t('inBuild')(count) : ''}</div></div>
+      ${myStepperHtml(c)}</div>`;
+  }).join('');
+}
+function refreshMyEditParts() {
+  const g = $('#my-grid'); if (g) g.innerHTML = myEditGridHtml();
+  const b = $('#my-bar'); if (b) b.innerHTML = myEditBarHtml();
+  renderMyCandResults();
+  if (S.zoom) renderZoom();
+}
+function setMyCount(card, delta) {
+  const id = cardId(card);
+  registerCard(card);
+  if (!S.myEdit.cards.has(id)) {
+    const c = slimCard(card, 0); c._keep = true;
+    S.myEdit.cards.set(id, { card: c, count: 0 }); S.myEdit.order.push(id);
+  }
+  const entry = S.myEdit.cards.get(id);
+  let same = 0;
+  for (const [oid, e] of S.myEdit.cards) {
+    if (oid !== id && (e.card.nameEn || e.card.nameJp) === (card.nameEn || card.nameJp)) same += e.count;
+  }
+  let next = Math.max(0, Math.min(2, entry.count + delta));
+  next = Math.min(next, Math.max(entry.count, 2 - same));
+  entry.count = next;
+  refreshMyEditParts();
+}
+function saveMyEdit() {
+  const name = (S.myEdit.name || '').trim();
+  if (!name) { S.myFlash = t('needName'); render(); return; }
+  const cards = [];
+  for (const id of S.myEdit.order) {
+    const { card, count } = S.myEdit.cards.get(id);
+    if (count > 0) cards.push(slimCard(card, count));
+  }
+  if (!cards.length) { S.myFlash = t('needCards'); render(); return; }
+  const now = new Date().toISOString();
+  if (S.myEdit.id && myDeckById(S.myEdit.id)) {
+    const d = myDeckById(S.myEdit.id);
+    d.name = name; d.cards = cards; d.energy = [...S.myEdit.energy]; d.updatedAt = now;
+    S.myDeckId = d.id;
+  } else {
+    const d = { id: uid(), name, cards, energy: [...S.myEdit.energy], createdAt: now, updatedAt: now };
+    MY.decks.push(d);
+    S.myDeckId = d.id;
+    S.recordDeckId = d.id;
+  }
+  saveMy();
+  S.myEdit = null;
+  S.myFlash = t('savedDeck');
+  S.view = 'mydeck';
+  pushHistory();
+  render(); window.scrollTo(0, 0);
+}
+
+/* --- エクスポート／インポート --- */
+function exportMy() {
+  const blob = new Blob([JSON.stringify(MY, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'pokepoke-mypage.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function importMy(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const d = JSON.parse(reader.result);
+      if (!d || !Array.isArray(d.decks) || !Array.isArray(d.matches)) throw new Error('bad');
+      for (const deck of d.decks) {
+        if (!deck.id || !deck.name || !Array.isArray(deck.cards)) throw new Error('bad deck');
+      }
+      if (!confirm(t('importConfirm')(d.decks.length, d.matches.length))) return;
+      MY = { version: 1, decks: d.decks, matches: d.matches };
+      saveMy();
+      S.recordDeckId = MY.decks[0] ? MY.decks[0].id : null;
+      S.myFlash = t('imported');
+      S.view = 'mypage';
+      render();
+    } catch (e) {
+      S.myFlash = t('importFail');
+      render();
+    }
+  };
+  reader.readAsText(file);
+}
+function myBuildOf(deck) {
+  const cards = new Map(), order = [];
+  for (const c of deck.cards || []) {
+    const id = cardId(c);
+    cards.set(id, { card: c, count: c.count || 1 });
+    order.push(id);
+  }
+  return { cards, order, energy: new Set(deck.energy || []) };
+}
+function openMypage() {
+  S.view = 'mypage'; S.zoom = null; S.myFlash = '';
+  pushHistory();
+  render(); window.scrollTo(0, 0);
+}
+
+
 /* ---------------- zoom ---------------- */
 function renderZoom() {
   const el = $('#zoom');
   if (!S.zoom) { el.hidden = true; el.innerHTML = ''; return; }
   const card = S.zoom.card;
   const deck = S.view === 'detail' ? S.snap?._byKey.get(S.deckKey) : null;
+  const zoomStepper = deck ? stepperHtml(deck, card)
+    : (S.view === 'myedit' && S.myEdit) ? myStepperHtml(card) : '';
   el.hidden = false;
   el.innerHTML = `<div class="zoom-box">
     ${cardImgHtml(card, '', false)}
     <div class="zoom-name">${esc(cardName(card))}</div>
     <div class="zoom-sub">${esc(isEn() ? (card.nameJp || '') : (card.nameEn || ''))}${card.set && card.number != null ? ' ・ ' + esc(card.set) + '-' + esc(card.number) : ''}${card.adoptPct != null ? ' ・ ' + t('adopt') + ' ' + pct1(card.adoptPct) : ''}</div>
-    ${deck ? stepperHtml(deck, card) : ''}
+    ${zoomStepper}
     <br><button class="zoom-close" data-action="close-zoom">${esc(t('close'))}</button>
   </div>`;
 }
@@ -928,7 +1404,14 @@ function render() {
   applyLang();
   $('#topbar').innerHTML = headerHtml();
   const main = $('#main');
-  if (S.loading) {
+  if (S.view === 'mypage') {
+    main.innerHTML = mypageHtml();
+  } else if (S.view === 'mydeck') {
+    main.innerHTML = myDeckHtml();
+  } else if (S.view === 'myedit') {
+    main.innerHTML = myEditHtml();
+    renderMyCandResults();
+  } else if (S.loading) {
     main.innerHTML = '<div class="skeleton">' + '<div class="sk-row"><div class="sk-card"></div><div class="sk-lines"><div class="sk-line w60"></div><div class="sk-line w40"></div></div><div class="sk-num"></div></div>'.repeat(8) + '</div>';
   } else if (S.view === 'detail' && S.snap) {
     renderDetailBody();
@@ -1050,6 +1533,69 @@ document.addEventListener('click', e => {
     case 'matrix-extra-toggle': S.matrixExtraOpen = !S.matrixExtraOpen; $('#main').innerHTML = rankingHtml(); break;
     case 'matrix-extra-pick': S.matrixExtra = actEl.dataset.key || ''; S.matrixExtraOpen = false; S.matrixSel = null; $('#main').innerHTML = rankingHtml(); break;
     case 'close-qr': { const a = $('#qr-area'); if (a) a.innerHTML = ''; break; }
+    case 'my-open': if (S.view !== 'mypage') openMypage(); break;
+    case 'my-new': startMyEdit({ name: '', cards: [], energy: [] }); break;
+    case 'my-deck-open': {
+      S.myDeckId = actEl.dataset.key; S.view = 'mydeck'; S.zoom = null; S.myFlash = '';
+      pushHistory(); render(); window.scrollTo(0, 0); break;
+    }
+    case 'my-edit': { const d = myDeckById(actEl.dataset.key); if (d) startMyEdit(d); break; }
+    case 'my-delete': {
+      if (!confirm(t('confirmDeleteDeck'))) break;
+      MY.decks = MY.decks.filter(d => d.id !== actEl.dataset.key);
+      MY.matches = MY.matches.filter(m => m.deckId !== actEl.dataset.key);
+      saveMy(); S.view = 'mypage'; S.myDeckId = null;
+      pushHistory(); render(); window.scrollTo(0, 0); break;
+    }
+    case 'save-to-my': {
+      if (!deck) break;
+      const build = getBuild(deck);
+      const cards = [];
+      for (const id of build.order) {
+        const e = build.cards.get(id);
+        if (e.count > 0) cards.push(slimCard(e.card, e.count));
+      }
+      startMyEdit({ name: deckName(deck), cards, energy: [...build.energy] });
+      break;
+    }
+    case 'my-editor-save': saveMyEdit(); break;
+    case 'my-step': {
+      const card = cardRegistry.get(actEl.dataset.card);
+      if (card && S.myEdit) setMyCount(card, Number(actEl.dataset.delta));
+      break;
+    }
+    case 'my-energy': {
+      if (!S.myEdit) break;
+      const jp = actEl.dataset.jp;
+      if (S.myEdit.energy.has(jp)) { if (S.myEdit.energy.size > 1) S.myEdit.energy.delete(jp); }
+      else if (S.myEdit.energy.size < 3) S.myEdit.energy.add(jp);
+      refreshMyEditParts();
+      break;
+    }
+    case 'record-deck': S.recordDeckId = actEl.dataset.key; S.myFlash = ''; render(); break;
+    case 'opp-pick': {
+      const key = actEl.dataset.key;
+      if (key === '__other__') {
+        S.oppSel = { key: '__other__', nameJp: '', nameEn: '', face: [], energy: [] };
+      } else {
+        const d = S.snap?._byKey.get(key);
+        if (d) S.oppSel = { key: d.key, nameJp: d.nameJp || '', nameEn: deckNameEnOf(d), face: d.face || [], energy: d.energy || [] };
+      }
+      S.oppOpen = false; S.oppQuery = ''; S.myFlash = '';
+      render();
+      break;
+    }
+    case 'my-record': recordMatch(actEl.dataset.deck, actEl.dataset.result); break;
+    case 'match-delete': {
+      MY.matches = MY.matches.filter(m => m.id !== actEl.dataset.key);
+      saveMy(); render(); break;
+    }
+    case 'my-export': exportMy(); break;
+    case 'my-qr': {
+      const d = myDeckById(S.myDeckId);
+      if (d) makeQrForBuild(myBuildOf(d));
+      break;
+    }
     default: break;
   }
 });
@@ -1068,6 +1614,19 @@ document.addEventListener('input', e => {
       box.appendChild(b);
     } else if (!S.query && hasClear) hasClear.remove();
   }
+  if (e.target.id === 'opp-search') {
+    S.oppQuery = e.target.value;
+    S.oppOpen = true;
+    const el = $('#opp-list');
+    if (el) el.innerHTML = oppListHtml();
+  }
+  if (e.target.id === 'opp-memo') S.oppMemo = e.target.value;
+  if (e.target.id === 'my-deck-name' && S.myEdit) S.myEdit.name = e.target.value;
+  if (e.target.id === 'my-card-search' && S.myEdit) {
+    S.myEdit.query = e.target.value;
+    if (S.myEdit.query && !S.catalog) loadCatalog();
+    renderMyCandResults();
+  }
   if (e.target.id === 'cand-search') {
     S.candQuery = e.target.value;
     if (S.candQuery && !S.catalog) loadCatalog();
@@ -1083,8 +1642,19 @@ document.addEventListener('input', e => {
   }
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'my-import-file' && e.target.files && e.target.files[0]) {
+    importMy(e.target.files[0]);
+    e.target.value = '';
+  }
   if (e.target.id === 'past-select' && e.target.value) selectEnv(e.target.value);
   if (e.target.id === 'matrix-extra-select') { S.matrixExtra = e.target.value; S.matrixSel = null; $('#main').innerHTML = rankingHtml(); }
+});
+document.addEventListener('focusin', e => {
+  if (e.target.id === 'opp-search' && !S.oppOpen) {
+    S.oppOpen = true;
+    const el = $('#opp-list');
+    if (el) el.innerHTML = oppListHtml();
+  }
 });
 /* 画像フォールバック: imageJp → imageEn → 名前タイル */
 document.addEventListener('error', e => {
@@ -1126,8 +1696,8 @@ function buildQrPayload(build) {
   return { text: btoa(bin), bytes };
 }
 let lastQrCanvas = null;
-function makeQr(deck) {
-  const build = getBuild(deck);
+function makeQr(deck) { makeQrForBuild(getBuild(deck)); }
+function makeQrForBuild(build) {
   const area = $('#qr-area');
   if (!area) return;
   const { text, error } = buildQrPayload(build);
