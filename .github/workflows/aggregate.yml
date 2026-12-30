@@ -1,10 +1,10 @@
 name: データ集計（毎日自動更新）
 
 # 毎日朝8時（日本時間）に集計して、変更があればコミットし、GitHub Pagesへデプロイします。
-# cron は UTC 指定のため 23:00 UTC = 翌朝 08:00 JST です。
+# cron は UTC 指定。6時間ごと（JST 2時・8時・14時・20時）。
 on:
   schedule:
-    - cron: '0 23 * * *'
+    - cron: '0 5,11,17,23 * * *'
   workflow_dispatch:
     inputs:
       env:
