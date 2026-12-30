@@ -72,6 +72,8 @@ const STR = {
     favRemove: name => `「${name}」のお気に入りを解除`,
     confirmFavRemove: (name, n) => `「${name}」には戦績が${n}件あります。お気に入りを解除すると、デッキと戦績が削除されます。よろしいですか？`,
     exportImportNote: 'デッキと戦績はこの端末内に保存されています。機種変更やブラウザ変更の前にエクスポートし、新しい端末でインポートすると引き継げます。',
+    myBadge: 'マイ', envDecks: '環境デッキ',
+    myMatrixNote: '<br>「マイ」の行・列は自分の戦績から計算しています。',
   },
   en: {
     title: 'Poké Pocket Deck Search', refresh: 'Refresh', pastEnv: 'Past formats', currentEnv: 'Current format',
@@ -128,6 +130,8 @@ const STR = {
     favRemove: name => `Remove "${name}" from favorites`,
     confirmFavRemove: (name, n) => `"${name}" has ${n} match record${n === 1 ? '' : 's'}. Removing it from favorites will delete the deck and its records. Continue?`,
     exportImportNote: 'Your decks and records are stored on this device. Export before changing devices or browsers, then import on the new device to carry them over.',
+    myBadge: 'MY', envDecks: 'Meta decks',
+    myMatrixNote: '<br>The "MY" row/column is calculated from your own match records.',
   },
 };
 /* 環境（拡張）名の英語表記。コードも併記するので未訳でも識別できる */
@@ -695,51 +699,90 @@ function symFor(rate) { // rate: 0-100
   if (rate >= 35) return 'triF';
   return 'cross';
 }
+/* マトリクスの行・列。環境デッキのほかに、自分の登録デッキ（マイデッキ）を
+   11行目・11列目に入れられる。マイデッキのセルは自分の戦績から計算する。
+   S.matrixExtra は環境デッキならデッキkey、マイデッキなら 'my:'+id。 */
+function myRecordVs(myId, oppKey) {
+  const m = { w: 0, l: 0, d: 0 };
+  for (const x of MY.matches) {
+    if (x.deckId !== myId || x.oppKey !== oppKey) continue;
+    if (x.result === 'w') m.w++; else if (x.result === 'l') m.l++; else m.d++;
+  }
+  return m;
+}
+function matrixMatch(row, col) {
+  if (row._myId) return myRecordVs(row._myId, col.key);
+  if (col._myId) {
+    const m = myRecordVs(col._myId, row.key);
+    return { w: m.l, l: m.w, d: m.d };
+  }
+  return row._match.get(col.key) || { w: 0, l: 0, d: 0 };
+}
+const matrixKeyOf = c => c._myId ? 'my:' + c._myId : c.key;
+const matrixNameOf = c => c._myId ? c.name : deckName(c);
+const myBadgeHtml = () => `<span class="my-badge">${esc(t('myBadge'))}</span>`;
 function matrixHtml() {
   const top = S.snap._sorted.share.slice(0, 10);
-  const extra = S.matrixExtra ? S.snap._byKey.get(S.matrixExtra) : null;
-  const cols = extra ? [...top, extra] : top;
+  const extraMyDeck = (S.matrixExtra || '').startsWith('my:') ? myDeckById(S.matrixExtra.slice(3)) : null;
+  const extraMy = extraMyDeck
+    ? { _myId: extraMyDeck.id, name: extraMyDeck.name, face: myFaceCards(extraMyDeck), energy: extraMyDeck.energy || [] }
+    : null;
+  const extra = (!extraMy && S.matrixExtra) ? S.snap._byKey.get(S.matrixExtra) : null;
+  const extraObj = extraMy || extra;
+  const cols = extraObj ? [...top, extraObj] : top;
   let bar = `<div class="matrix-extra"><label>${esc(t('addDeck'))}</label>` +
-    `<button class="matrix-extra-btn" data-action="matrix-extra-toggle">${extra ? faceHtml(extra, false) + '<span>' + esc(deckName(extra)) + '</span>' : `<span>${esc(t('none'))}</span>`}<span class="chev">▾</span></button></div>`;
+    `<button class="matrix-extra-btn" data-action="matrix-extra-toggle">${extraMy
+      ? faceHtml(extraMy, false) + '<span>' + esc(extraMy.name) + myBadgeHtml() + '</span>'
+      : extra ? faceHtml(extra, false) + '<span>' + esc(deckName(extra)) + '</span>'
+      : `<span>${esc(t('none'))}</span>`}<span class="chev">▾</span></button></div>`;
   if (S.matrixExtraOpen) {
     bar += '<div class="matrix-extra-list">' +
-      `<button class="matrix-extra-row" data-action="matrix-extra-pick" data-key=""><span class="none-label">${esc(t('none'))}</span></button>` +
-      S.snap._sorted.share.slice(10).map(d =>
+      `<button class="matrix-extra-row" data-action="matrix-extra-pick" data-key=""><span class="none-label">${esc(t('none'))}</span></button>`;
+    if (MY.decks.length) {
+      bar += `<div class="matrix-extra-label">${esc(t('myDecks'))}</div>` +
+        MY.decks.map(d => {
+          const st = myStats(d.id);
+          return `<button class="matrix-extra-row ${S.matrixExtra === 'my:' + d.id ? 'sel' : ''}" data-action="matrix-extra-pick" data-key="my:${esc(d.id)}">${myFaceHtml(d)}<span class="nm">${esc(d.name)}${myBadgeHtml()}</span><span class="sh">${st.rate == null ? esc(t('matchesCount')(0)) : pct1(st.rate) + '・' + esc(t('matchesCount')(st.games))}</span></button>`;
+        }).join('') +
+        `<div class="matrix-extra-label">${esc(t('envDecks'))}</div>`;
+    }
+    bar += S.snap._sorted.share.slice(10).map(d =>
         `<button class="matrix-extra-row ${S.matrixExtra === d.key ? 'sel' : ''}" data-action="matrix-extra-pick" data-key="${esc(d.key)}">${faceHtml(d, false)}<span class="nm">${esc(deckName(d))}</span><span class="sh">${pct1(d.sharePct)}</span></button>`).join('') +
       '</div>';
   }
   bar += '<div class="matrix-bar" id="matrix-bar">';
   if (S.matrixSel) {
-    const row = S.snap._byKey.get(S.matrixSel.row);
-    const col = S.snap._byKey.get(S.matrixSel.col);
-    const m = row?._match.get(col?.key);
-    if (row && col && m) {
-      bar += `<b>${esc(deckName(row))}</b> vs <b>${esc(deckName(col))}</b>` +
+    const row = cols.find(c => matrixKeyOf(c) === S.matrixSel.row);
+    const col = cols.find(c => matrixKeyOf(c) === S.matrixSel.col);
+    if (row && col && row !== col) {
+      const m = matrixMatch(row, col);
+      bar += `<b>${esc(matrixNameOf(row))}${row._myId ? myBadgeHtml() : ''}</b> vs <b>${esc(matrixNameOf(col))}${col._myId ? myBadgeHtml() : ''}</b>` +
         `<span>${esc(t('winRate'))} <b>${pct1(winRateOf(m))}</b></span><span>${esc(t('record')(m.w, m.l, m.d))} (${esc(t('games')(gamesOf(m)))})</span>` +
         (gamesOf(m) < 10 ? `<span class="badge-ref">${esc(t('ref'))}</span>` : '');
     }
-  } else {
-    bar += '';
   }
   bar += '</div>';
 
+  const headBtn = c => c._myId
+    ? `<button data-action="my-deck-open" data-key="${esc(c._myId)}" aria-label="${esc(c.name)} (${esc(t('myBadge'))})">${faceHtml(c, false)}${myBadgeHtml()}</button>`
+    : `<button data-action="open-deck" data-key="${esc(c.key)}" aria-label="${esc(deckName(c))}">${faceHtml(c, false)}</button>`;
   let h = bar + '<div class="matrix-wrap"><table class="matrix"><thead><tr>';
   h += `<th class="corner">${t('corner')}</th>`;
   for (const col of cols) {
-    h += `<th class="col-head ${extra && col === extra ? 'extra' : ''}"><button data-action="open-deck" data-key="${esc(col.key)}" aria-label="${esc(deckName(col))}">${faceHtml(col, false)}</button></th>`;
+    h += `<th class="col-head ${extraObj && col === extraObj ? 'extra' : ''}">${headBtn(col)}</th>`;
   }
   h += `<th class="total-head">${t('totalWin')}</th></tr></thead><tbody>`;
   for (const row of cols) {
-    h += `<tr class="${extra && row === extra ? 'extra-row' : ''}"><th class="row-head"><button data-action="open-deck" data-key="${esc(row.key)}" aria-label="${esc(deckName(row))}">${faceHtml(row, false)}</button></th>`;
+    h += `<tr class="${extraObj && row === extraObj ? 'extra-row' : ''}"><th class="row-head">${headBtn(row)}</th>`;
     let tw = 0, tl = 0;
     for (const col of cols) {
       if (col === row) { h += '<td class="cell self">—</td>'; continue; }
-      const m = row._match.get(col.key) || { w: 0, l: 0, d: 0 };
+      const m = matrixMatch(row, col);
       tw += m.w || 0; tl += m.l || 0;
       const rate = winRateOf(m);
       const few = gamesOf(m) < 10;
-      const sel = S.matrixSel && S.matrixSel.row === row.key && S.matrixSel.col === col.key;
-      h += `<td class="cell ${few ? 'few' : ''} ${sel ? 'sel' : ''}" data-action="matrix-cell" data-row="${esc(row.key)}" data-col="${esc(col.key)}">` +
+      const sel = S.matrixSel && S.matrixSel.row === matrixKeyOf(row) && S.matrixSel.col === matrixKeyOf(col);
+      h += `<td class="cell ${few ? 'few' : ''} ${sel ? 'sel' : ''}" data-action="matrix-cell" data-row="${esc(matrixKeyOf(row))}" data-col="${esc(matrixKeyOf(col))}">` +
         (rate == null ? '<div class="pct">—</div>'
           : `<div class="sym">${symSvg(symFor(rate), 14)}</div><div class="pct">${Math.round(rate)}%</div>`) + '</td>';
     }
@@ -754,7 +797,8 @@ function matrixHtml() {
     `<span class="sym">${symSvg('tri', 14)}</span>${esc(t('range')(45, 55))}` +
     `<span class="sym">${symSvg('triF', 14)}</span>${esc(t('range')(35, 45))}` +
     `<span class="sym">${symSvg('cross', 14)}</span>${esc(t('under')(35))}` +
-    esc(t('legend')).replace('&lt;br&gt;', '<br>') + '</div>';
+    esc(t('legend')).replace('&lt;br&gt;', '<br>') +
+    (extraMy ? esc(t('myMatrixNote')).replace('&lt;br&gt;', '<br>') : '') + '</div>';
   return h;
 }
 
@@ -1590,7 +1634,7 @@ document.addEventListener('click', e => {
       break;
     }
     case 'matrix-extra-toggle': S.matrixExtraOpen = !S.matrixExtraOpen; $('#main').innerHTML = rankingHtml(); break;
-    case 'matrix-extra-pick': S.matrixExtra = actEl.dataset.key || ''; S.matrixExtraOpen = false; S.matrixSel = null; $('#main').innerHTML = rankingHtml(); break;
+    case 'matrix-extra-pick': S.matrixExtra = actEl.dataset.key || ''; S.matrixExtraOpen = false; S.matrixSel = null; pushHistory(); $('#main').innerHTML = rankingHtml(); break;
     case 'close-qr': { const a = $('#qr-area'); if (a) a.innerHTML = ''; break; }
     case 'my-open': if (S.view !== 'mypage') openMypage(); break;
     case 'my-new': startMyEdit({ name: '', cards: [], energy: [] }); break;
