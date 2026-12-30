@@ -391,3 +391,11 @@ label.btn{cursor:pointer}
 .my-chip .my-badge{margin-left:0;margin-right:5px;vertical-align:1px}
 .my-chip.on .my-badge{background:var(--accent-text);color:var(--accent)}
 .matrix-extra-label{padding:8px 10px 4px;color:var(--muted);font-size:11px;font-weight:700}
+
+/* ---------- QRから登録 ---------- */
+.qr-video-wrap{background:#000;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:4px 0 8px}
+.qr-video-wrap video{display:block;width:100%;aspect-ratio:1/1;object-fit:cover}
+.qr-error{color:#f3c2c2;padding:0 0 10px;line-height:1.6}
+.qr-energy-row{display:flex;align-items:center;gap:6px;margin:10px 0;font-weight:700}
+.qr-energy-row img{width:28px;height:28px}
+.qr-energy-row span{margin-right:10px}

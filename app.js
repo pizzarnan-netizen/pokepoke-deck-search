@@ -1,7 +1,7 @@
 'use strict';
 /* ポケポケデッキ検索 (GitHub Pages版) フロントエンド
    データは data/index.json / data/env-{key}.json / data/cards.json を読むだけの静的アプリ。
-   QRコード生成は下部の自前実装 (MIT相当・外部ライブラリ不使用)。 */
+   QRコード生成は下部の自前実装。読み取りは BarcodeDetector 優先、無ければ同梱 jsQR (Apache-2.0) を遅延読み込み。 */
 
 const ENERGY = [
   { jp: '草', id: 1, file: 'grass', en: 'Grass' },
@@ -74,6 +74,18 @@ const STR = {
     exportImportNote: 'デッキと戦績はこの端末内に保存されています。機種変更やブラウザ変更の前にエクスポートし、新しい端末でインポートすると引き継げます。',
     myBadge: 'マイ', envDecks: '環境デッキ',
     myMatrixNote: '<br>「マイ」の行・列は自分の戦績から計算しています。',
+    qrRegister: 'QRから登録',
+    qrScanNote: 'ゲーム内のデッキQRコードを読み取ります。カメラで読み取るか、スクリーンショットなどの画像を選んでください。',
+    qrCamera: 'カメラで読み取る', qrStopCamera: 'カメラを止める',
+    qrFromImage: '画像から読み取る', qrScanning: 'QRコード全体が入るように映してください…',
+    qrLoading: '読み取り中…', qrRescan: '読み直す',
+    qrReadFail: 'QRコードを読み取れませんでした。明るい場所で、QR全体が大きく入るようにしてもう一度試してください。',
+    qrNotDeck: 'このQRコードはポケポケのデッキQRではありません。デッキ画面のQRコードを読み取ってください。',
+    qrUnknownCard: nr => `カード番号 ${nr} が未登録のため、このデッキは登録できません。新弾のカードかもしれません。`,
+    qrCameraFail: 'カメラを使えませんでした。カメラの許可を確認するか、画像から読み取ってください。',
+    qrPreview: '読み取ったデッキ', qrDeckName: 'QRデッキ',
+    qrDuplicate: name => `同じ構築の「${name}」が既に登録されています。`,
+    qrDuplicateConfirm: name => `同じ構築の「${name}」が既に登録されています。それでも別のデッキとして登録しますか？`,
   },
   en: {
     title: 'Poké Pocket Deck Search', refresh: 'Refresh', pastEnv: 'Past formats', currentEnv: 'Current format',
@@ -132,6 +144,18 @@ const STR = {
     exportImportNote: 'Your decks and records are stored on this device. Export before changing devices or browsers, then import on the new device to carry them over.',
     myBadge: 'MY', envDecks: 'Meta decks',
     myMatrixNote: '<br>The "MY" row/column is calculated from your own match records.',
+    qrRegister: 'Register from QR',
+    qrScanNote: 'Scan a deck QR code from the game, or choose an image such as a screenshot.',
+    qrCamera: 'Scan with camera', qrStopCamera: 'Stop camera',
+    qrFromImage: 'Read from image', qrScanning: 'Fit the whole QR code in the frame…',
+    qrLoading: 'Reading…', qrRescan: 'Scan again',
+    qrReadFail: 'Could not read a QR code. Try again in good light with the whole QR code large in the frame.',
+    qrNotDeck: 'This QR code is not a Poké Pocket deck QR code. Please scan the QR code from a deck screen.',
+    qrUnknownCard: nr => `Card number ${nr} is not registered yet, so this deck cannot be saved. It may be from a new expansion.`,
+    qrCameraFail: 'Could not use the camera. Check camera permission, or read from an image instead.',
+    qrPreview: 'Scanned deck', qrDeckName: 'QR deck',
+    qrDuplicate: name => `A deck with the same build, "${name}", is already registered.`,
+    qrDuplicateConfirm: name => `A deck with the same build, "${name}", is already registered. Register it as a separate deck anyway?`,
   },
 };
 /* 環境（拡張）名の英語表記。コードも併記するので未訳でも識別できる */
@@ -191,6 +215,7 @@ const S = {
   oppQuery: '', oppOpen: false, oppMemo: '',
   oppSel: { key: '__other__', nameJp: '', nameEn: '', face: [], energy: [] },
   myFlash: '',
+  qrScan: null,         // QR登録画面の状態 {status,error,name,cards,energy,dupId}
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
@@ -232,7 +257,7 @@ async function restoreHistory(st) {
   S.matchSort = st.matchSort || 'games';
   S.matrixExtra = st.matrixExtra || '';
   S.myDeckId = st.myDeckId || null;
-  if (S.view === 'myedit') S.view = 'mypage';
+  if (S.view === 'myedit' || S.view === 'myqr') { stopQrCamera(); S.view = 'mypage'; }
   S.matrixSel = null; S.matrixExtraOpen = false; S.candQuery = '';
   S.zoom = (st.zoomId && cardRegistry.get(st.zoomId)) ? { card: cardRegistry.get(st.zoomId) } : null;
   if (envChanged || !S.snap) {
@@ -487,8 +512,9 @@ function envLabel(e) {
 }
 
 function headerHtml() {
-  if (S.view === 'mypage' || S.view === 'mydeck' || S.view === 'myedit') {
+  if (S.view === 'mypage' || S.view === 'mydeck' || S.view === 'myedit' || S.view === 'myqr') {
     const label = S.view === 'mypage' ? t('mypage')
+      : S.view === 'myqr' ? t('qrRegister')
       : S.view === 'myedit' ? (S.myEdit && S.myEdit.id ? t('editDeck') : t('newDeckTitle'))
       : ('★ ' + ((MY.decks.find(d => d.id === S.myDeckId) || {}).name || t('mypage')));
     return titleRowHtml() + tabRowHtml([
@@ -1194,7 +1220,8 @@ function mypageHtml() {
       </button>`;
     }
   }
-  h += `<div class="build-actions"><button class="btn primary" data-action="my-new">${esc(t('newDeck'))}</button></div></div>`;
+  h += `<div class="build-actions"><button class="btn primary" data-action="my-new">${esc(t('newDeck'))}</button>` +
+    `<button class="btn" data-action="my-qr-register">${esc(t('qrRegister'))}</button></div></div>`;
   h += `<div class="section"><h2>${esc(t('settings'))}</h2><div class="my-card">
     <div class="setting-row"><span>${esc(t('language'))}</span>${langBtnHtml()}</div>
     <div class="setting-row"><span>${esc(t('refresh'))}</span>
@@ -1474,6 +1501,322 @@ function openMypage() {
   render(); window.scrollTo(0, 0);
 }
 
+/* --- QRからマイデッキ登録 ---
+   読み取り: BarcodeDetector（対応端末）優先、無ければ同梱 jsQR 1.4.0（Apache-2.0、
+   assets/jsqr.min.js、必要な時だけ遅延読み込み）で画像／カメラ映像をデコードする。
+   ペイロード形式は生成側 buildQrPayload の逆。 */
+const QR_LIB_URL = 'assets/jsqr.min.js?v=40';
+let qrLibPromise = null;
+let qrStream = null;
+let qrScanToken = 0;
+let qrDetector = null;
+let qrDetectorChecked = false;
+let qrCatalogByNr = null;
+let qrCatalogRef = null;
+
+function openQrRegister() {
+  S.qrScan = { status: 'idle', error: '', name: '', cards: null, energy: [], dupId: null };
+  S.view = 'myqr'; S.zoom = null; S.myFlash = '';
+  pushHistory();
+  render(); window.scrollTo(0, 0);
+  if (!S.catalog) loadCatalog();
+  loadQrLib().catch(() => {}); // 画像読み取りに備えて先読み（失敗は読み取り時に再試行）
+}
+function qrScanHtml() {
+  const q = S.qrScan || { status: 'idle', error: '', name: '', cards: null, energy: [] };
+  let h = flashHtml();
+  h += `<div class="section"><h2>${esc(t('qrRegister'))}</h2><div class="my-card">`;
+  if (q.status === 'preview' && q.cards) {
+    const dup = q.dupId ? myDeckById(q.dupId) : null;
+    h += `<div class="opp-label">${esc(t('qrPreview'))}・${esc(t('cardsCount')(20))}</div>`;
+    h += `<div class="search-box"><input id="qr-deck-name" type="text" placeholder="${esc(t('deckNamePh'))}" value="${esc(q.name)}" autocomplete="off"></div>`;
+    h += '<div class="qr-energy-row">' + (q.energy || []).filter(jp => energyByJp[jp]).map(jp =>
+      `<img src="assets/energy-${energyByJp[jp].file}.png" alt="${esc(t('energyAlt')(energyName(jp)))}"><span>${esc(energyName(jp))}</span>`).join('') + '</div>';
+    h += '<div class="card-grid">';
+    for (const c of q.cards) {
+      registerCard(c);
+      h += `<div class="grid-card">${cardImgHtml(c, '', true)}
+        <div class="cname">${esc(cardName(c))}</div><div class="adopt">${esc(t('cardsCount')(c.count))}</div></div>`;
+    }
+    h += '</div>';
+    if (dup) h += `<div class="note qr-error">${esc(t('qrDuplicate')(dup.name))}</div>`;
+    h += `<div class="build-actions">
+      <button class="btn" data-action="qr-rescan">${esc(t('qrRescan'))}</button>
+      <button class="btn primary" data-action="qr-save">${esc(t('save'))}</button>
+    </div>`;
+  } else {
+    h += `<div class="note" style="padding:0 0 10px">${esc(t('qrScanNote'))}</div>`;
+    if (q.error) h += `<div class="note qr-error">${esc(q.error)}</div>`;
+    if (q.status === 'camera') {
+      h += `<div class="qr-video-wrap"><video id="qr-video" playsinline muted autoplay></video></div>`;
+      h += `<div class="note" style="text-align:center">${esc(t('qrScanning'))}</div>`;
+    }
+    if (q.status === 'loading') h += `<div class="note" style="text-align:center">${esc(t('qrLoading'))}</div>`;
+    h += `<div class="build-actions">`;
+    if (q.status === 'camera') {
+      h += `<button class="btn" data-action="qr-camera-stop">${esc(t('qrStopCamera'))}</button>`;
+    } else {
+      h += `<button class="btn primary" data-action="qr-camera" ${q.status === 'loading' ? 'disabled' : ''}>${esc(t('qrCamera'))}</button>`;
+    }
+    h += `<label class="btn" for="qr-image-file">${esc(t('qrFromImage'))}</label>
+      <input id="qr-image-file" type="file" accept="image/*" hidden>
+    </div>`;
+  }
+  return h + '</div></div>';
+}
+function attachQrVideo() {
+  const v = $('#qr-video');
+  if (v && qrStream && v.srcObject !== qrStream) {
+    v.srcObject = qrStream;
+    v.play().catch(() => {});
+  }
+}
+function stopQrCamera() {
+  qrScanToken++;
+  if (qrStream) {
+    for (const track of qrStream.getTracks()) track.stop();
+    qrStream = null;
+  }
+}
+function loadQrLib() {
+  if (typeof window !== 'undefined' && window.jsQR) return Promise.resolve(window.jsQR);
+  if (qrLibPromise) return qrLibPromise;
+  qrLibPromise = new Promise((resolve, reject) => {
+    const sc = document.createElement('script');
+    sc.src = QR_LIB_URL;
+    sc.onload = () => (window.jsQR ? resolve(window.jsQR) : reject(new Error('jsQR missing')));
+    sc.onerror = () => { qrLibPromise = null; reject(new Error('jsQR load failed')); };
+    document.head.appendChild(sc);
+  });
+  return qrLibPromise;
+}
+async function getQrDetector() {
+  if (qrDetectorChecked) return qrDetector;
+  qrDetectorChecked = true;
+  try {
+    if (typeof BarcodeDetector !== 'undefined') {
+      const formats = await BarcodeDetector.getSupportedFormats();
+      if (formats.includes('qr_code')) qrDetector = new BarcodeDetector({ formats: ['qr_code'] });
+    }
+  } catch (e) { qrDetector = null; }
+  return qrDetector;
+}
+/* canvas に描いた画像からQR文字列を読む。読めなければ null */
+async function decodeQrCanvas(canvas) {
+  const detector = await getQrDetector();
+  if (detector) {
+    try {
+      const codes = await detector.detect(canvas);
+      if (codes && codes.length && codes[0].rawValue) return codes[0].rawValue;
+    } catch (e) {}
+  }
+  let jsQR;
+  try { jsQR = await loadQrLib(); } catch (e) { return null; }
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const res = jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
+  return res && res.data ? res.data : null;
+}
+/* 画像ソース（ImageBitmap / img / video）を複数スケールで試して読む */
+async function decodeQrFromSource(source, srcW, srcH) {
+  const detector = await getQrDetector();
+  if (detector && typeof ImageBitmap !== 'undefined' && source instanceof ImageBitmap) {
+    try {
+      const codes = await detector.detect(source);
+      if (codes && codes.length && codes[0].rawValue) return codes[0].rawValue;
+    } catch (e) {}
+  }
+  const maxSide = Math.max(srcW, srcH);
+  const scales = [...new Set([2400, 1600, 1100].map(m => Math.min(1, m / maxSide)))];
+  for (const scale of scales) {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(srcW * scale));
+    canvas.height = Math.max(1, Math.round(srcH * scale));
+    canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
+    const text = await decodeQrCanvas(canvas);
+    if (text) return text;
+  }
+  // スクリーンショット等でQRが小さい場合: 中央を正方形に切り出して拡大して試す
+  const side = Math.min(srcW, srcH);
+  if (side > 0 && maxSide > side * 1.2) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1400;
+    canvas.getContext('2d').drawImage(source, (srcW - side) / 2, (srcH - side) / 2, side, side, 0, 0, 1400, 1400);
+    const text = await decodeQrCanvas(canvas);
+    if (text) return text;
+  }
+  return null;
+}
+async function readQrFromImageFile(file) {
+  if (!S.qrScan) return;
+  stopQrCamera();
+  S.qrScan.status = 'loading'; S.qrScan.error = '';
+  render();
+  let text = null;
+  try {
+    let source = null, w = 0, h = 0, url = null;
+    if (typeof createImageBitmap !== 'undefined') {
+      try { source = await createImageBitmap(file); w = source.width; h = source.height; } catch (e) { source = null; }
+    }
+    if (!source) {
+      url = URL.createObjectURL(file);
+      source = await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = url;
+      });
+      w = source.naturalWidth; h = source.naturalHeight;
+    }
+    if (w && h) text = await decodeQrFromSource(source, w, h);
+    if (url) URL.revokeObjectURL(url);
+    if (source && source.close) source.close();
+  } catch (e) { text = null; }
+  if (!text) {
+    if (S.view === 'myqr' && S.qrScan) { S.qrScan.status = 'idle'; S.qrScan.error = t('qrReadFail'); render(); }
+    return;
+  }
+  await handleQrText(text);
+}
+async function startQrCamera() {
+  if (!S.qrScan) return;
+  S.qrScan.error = '';
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no camera');
+    qrStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' } }, audio: false,
+    });
+  } catch (e) {
+    S.qrScan.status = 'idle'; S.qrScan.error = t('qrCameraFail');
+    render();
+    return;
+  }
+  S.qrScan.status = 'camera';
+  render();
+  const token = ++qrScanToken;
+  const loop = async () => {
+    if (token !== qrScanToken || !qrStream || S.view !== 'myqr') return;
+    const video = $('#qr-video');
+    let text = null;
+    if (video && video.readyState >= 2 && video.videoWidth) {
+      try { text = await decodeQrFromSource(video, video.videoWidth, video.videoHeight); } catch (e) {}
+    }
+    if (token !== qrScanToken) return;
+    if (text) { stopQrCamera(); await handleQrText(text); return; }
+    setTimeout(loop, 250);
+  };
+  loop();
+}
+/* ペイロード解析（生成側 buildQrPayload の逆）。形式が違えば {error:'notdeck'} */
+function parseQrPayload(text) {
+  const fail = { error: 'notdeck' };
+  if (typeof text !== 'string') return fail;
+  const b64 = text.trim();
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64) || b64.length % 4 === 1) return fail;
+  let bin;
+  try { bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)); } catch (e) { return fail; }
+  const bytes = [...bin].map(ch => ch.charCodeAt(0));
+  let i = 0;
+  const readSection = () => {
+    if (i >= bytes.length) return null;
+    const n = bytes[i++];
+    if (n > 20 || i + n * 3 > bytes.length) return null;
+    const nrs = [];
+    for (let k = 0; k < n; k++) {
+      const v = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2];
+      i += 3;
+      if (v % 10 !== 0 || v / 10 <= 0) return null;
+      nrs.push(v / 10);
+    }
+    return nrs;
+  };
+  const trainerNrs = readSection();
+  const pokemonNrs = trainerNrs && readSection();
+  if (!trainerNrs || !pokemonNrs) return fail;
+  if (trainerNrs.length + pokemonNrs.length !== 20) return fail;
+  const perNr = new Map();
+  for (const nr of [...trainerNrs, ...pokemonNrs]) {
+    perNr.set(nr, (perNr.get(nr) || 0) + 1);
+    if (perNr.get(nr) > 2) return fail;
+  }
+  if (i >= bytes.length) return fail;
+  const en = bytes[i++];
+  if (en < 1 || en > 3 || i + en !== bytes.length) return fail;
+  const energyIds = bytes.slice(i);
+  if (new Set(energyIds).size !== en || energyIds.some(id => id < 1 || id > 8)) return fail;
+  const energy = energyIds.map(id => ENERGY.find(e => e.id === id).jp);
+  return { trainerNrs, pokemonNrs, energy };
+}
+function deckSignature(cards, energy) {
+  const parts = (cards || []).map(c => (c.qrNr != null ? 'q' + c.qrNr : cardId(c)) + 'x' + (c.count || 1)).sort();
+  return parts.join(',') + '|' + [...(energy || [])].sort().join(',');
+}
+async function ensureCatalog() {
+  if (S.catalog) return S.catalog;
+  loadCatalog();
+  for (let k = 0; k < 100 && !S.catalog; k++) await new Promise(r => setTimeout(r, 100));
+  return S.catalog || [];
+}
+async function handleQrText(text) {
+  if (!S.qrScan) S.qrScan = { status: 'idle', error: '', name: '', cards: null, energy: [], dupId: null };
+  S.qrScan.status = 'loading'; S.qrScan.error = '';
+  if (S.view === 'myqr') render();
+  const parsed = parseQrPayload(text);
+  if (parsed.error) {
+    S.qrScan.status = 'idle'; S.qrScan.error = t('qrNotDeck');
+    if (S.view === 'myqr') render();
+    return;
+  }
+  const catalog = await ensureCatalog();
+  if (qrCatalogRef !== catalog) {
+    qrCatalogRef = catalog;
+    qrCatalogByNr = new Map(catalog.filter(c => c.qrNr != null).map(c => [c.qrNr, c]));
+  }
+  const unknown = [...parsed.pokemonNrs, ...parsed.trainerNrs].find(nr => !qrCatalogByNr.has(nr));
+  if (unknown != null || !catalog.length) {
+    S.qrScan.status = 'idle';
+    S.qrScan.error = catalog.length ? t('qrUnknownCard')(unknown) : t('qrReadFail');
+    if (S.view === 'myqr') render();
+    return;
+  }
+  const agg = new Map();
+  for (const nr of [...parsed.pokemonNrs, ...parsed.trainerNrs]) {
+    if (!agg.has(nr)) agg.set(nr, { card: qrCatalogByNr.get(nr), count: 0 });
+    agg.get(nr).count++;
+  }
+  const cards = [...agg.values()]
+    .sort((a, b) => ((a.card.kind === 'trainer') - (b.card.kind === 'trainer')) || (a.card.qrNr - b.card.qrNr))
+    .map(e => slimCard(e.card, e.count));
+  const sig = deckSignature(cards, parsed.energy);
+  const dup = MY.decks.find(d => deckSignature(d.cards, d.energy) === sig) || null;
+  const faceNames = myFaceCards({ cards }).slice(0, 2).map(c => cardName(c)).filter(Boolean);
+  S.qrScan = {
+    status: 'preview', error: '',
+    name: faceNames.length ? faceNames.join('+') : t('qrDeckName'),
+    cards, energy: parsed.energy, dupId: dup ? dup.id : null,
+  };
+  if (S.view === 'myqr') { render(); window.scrollTo(0, 0); }
+}
+function saveQrDeck() {
+  const q = S.qrScan;
+  if (!q || q.status !== 'preview' || !q.cards) return;
+  const name = (q.name || '').trim();
+  if (!name) { S.myFlash = t('needName'); render(); return; }
+  const dup = q.dupId ? myDeckById(q.dupId) : null;
+  if (dup && !confirm(t('qrDuplicateConfirm')(dup.name))) return;
+  const now = new Date().toISOString();
+  const d = { id: uid(), name, cards: q.cards, energy: [...q.energy], createdAt: now, updatedAt: now };
+  MY.decks.push(d);
+  saveMy();
+  S.myDeckId = d.id;
+  S.recordDeckId = d.id;
+  S.qrScan = null;
+  S.myFlash = t('savedDeck');
+  S.view = 'mydeck';
+  pushHistory();
+  render(); window.scrollTo(0, 0);
+}
+
 
 /* ---------------- zoom ---------------- */
 function renderZoom() {
@@ -1502,8 +1845,12 @@ function render() {
   applyLang();
   $('#topbar').innerHTML = headerHtml();
   const main = $('#main');
+  if (S.view !== 'myqr') stopQrCamera();
   if (S.view === 'mypage') {
     main.innerHTML = mypageHtml();
+  } else if (S.view === 'myqr') {
+    main.innerHTML = qrScanHtml();
+    attachQrVideo();
   } else if (S.view === 'mydeck') {
     main.innerHTML = myDeckHtml();
   } else if (S.view === 'myedit') {
@@ -1655,6 +2002,11 @@ document.addEventListener('click', e => {
     case 'close-qr': { const a = $('#qr-area'); if (a) a.innerHTML = ''; break; }
     case 'my-open': if (S.view !== 'mypage') openMypage(); break;
     case 'my-new': startMyEdit({ name: '', cards: [], energy: [] }); break;
+    case 'my-qr-register': openQrRegister(); break;
+    case 'qr-camera': startQrCamera(); break;
+    case 'qr-camera-stop': stopQrCamera(); if (S.qrScan) { S.qrScan.status = 'idle'; S.qrScan.error = ''; } render(); break;
+    case 'qr-rescan': S.qrScan = { status: 'idle', error: '', name: '', cards: null, energy: [], dupId: null }; render(); break;
+    case 'qr-save': saveQrDeck(); break;
     case 'my-deck-open': {
       S.myDeckId = actEl.dataset.key; S.view = 'mydeck'; S.zoom = null; S.myFlash = '';
       pushHistory(); render(); window.scrollTo(0, 0); break;
@@ -1747,6 +2099,7 @@ document.addEventListener('input', e => {
   }
   if (e.target.id === 'opp-memo') S.oppMemo = e.target.value;
   if (e.target.id === 'my-deck-name' && S.myEdit) S.myEdit.name = e.target.value;
+  if (e.target.id === 'qr-deck-name' && S.qrScan) S.qrScan.name = e.target.value;
   if (e.target.id === 'my-card-search' && S.myEdit) {
     S.myEdit.query = e.target.value;
     if (S.myEdit.query && !S.catalog) loadCatalog();
@@ -1767,6 +2120,10 @@ document.addEventListener('input', e => {
   }
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'qr-image-file' && e.target.files && e.target.files[0]) {
+    readQrFromImageFile(e.target.files[0]);
+    e.target.value = '';
+  }
   if (e.target.id === 'my-import-file' && e.target.files && e.target.files[0]) {
     importMy(e.target.files[0]);
     e.target.value = '';
@@ -2090,5 +2447,5 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   }
 }
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { qrEncode, buildQrPayload, normalizeSearch, deckName, cardName, STR, ENV_EN };
+  module.exports = { qrEncode, buildQrPayload, parseQrPayload, deckSignature, normalizeSearch, deckName, cardName, STR, ENV_EN };
 }
