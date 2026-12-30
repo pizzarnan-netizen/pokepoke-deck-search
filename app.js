@@ -22,6 +22,7 @@ const S = {
   snapshots: new Map(), // envKey -> snapshot | 'unavailable' | 'error'
   snap: null,
   loading: true,
+  refreshedAt: (() => { try { return localStorage.getItem('refreshedAt'); } catch (e) { return null; } })(),
   view: 'ranking',      // 'ranking' | 'detail'
   tab: 'share',         // 'share' | 'win' | 'exp' | 'matrix'
   query: '',
@@ -190,7 +191,7 @@ async function refreshData() {
     const snap = await loadSnapshot(S.envKey, true);
     S.snap = (snap && snap !== 'unavailable') ? snap : null;
   }
-  S.refreshedAt = new Date().toISOString();
+  S.refreshedAt = new Date().toISOString(); try { localStorage.setItem('refreshedAt', S.refreshedAt); } catch (e) {}
   S.loading = false; render();
 }
 async function loadCatalog() {

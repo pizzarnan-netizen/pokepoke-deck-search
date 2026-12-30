@@ -294,8 +294,6 @@ table.matrix{border-collapse:separate;border-spacing:0;width:100%;table-layout:f
 .matrix-extra-row .sh{color:var(--muted);font-size:12px}
 .matrix-extra-row .none-label{padding:8px 0;color:var(--muted)}
 
-.card-img img{opacity:0;transition:opacity .25s ease}
-.card-img img.loaded{opacity:1}
 button{-webkit-tap-highlight-color:transparent}
 .deck-row:active,.matrix-extra-row:active,.cand-row .add-btn:active,.stepper button:active{transform:scale(.985)}
 .deck-row,.matrix-extra-row{transition:transform .08s ease,background .12s ease}
