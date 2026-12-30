@@ -103,14 +103,15 @@ const gamesOf = m => (m.w || 0) + (m.l || 0) + (m.d || 0);
 const winRateOf = m => { const g = (m.w || 0) + (m.l || 0); return g ? (m.w / g) * 100 : null; };
 
 /* ---------------- data ---------------- */
-async function fetchJson(path) {
-  const res = await fetch(path, { cache: 'no-cache' });
+async function fetchJson(path, bust) {
+  const url = bust ? path + '?t=' + Date.now() : path;
+  const res = await fetch(url, { cache: 'no-store' });
   if (!res.ok) throw new Error(res.status + ' ' + path);
   return res.json();
 }
 async function loadIndex(force) {
   try {
-    S.index = await fetchJson('data/index.json');
+    S.index = await fetchJson('data/index.json', force);
     S.indexError = false;
   } catch (e) {
     if (!S.index) S.indexError = true;
@@ -129,7 +130,7 @@ async function loadSnapshot(envKey, force) {
   const env = (S.index?.environments || []).find(e => e.key === envKey);
   if (env && env.available === false) { S.snapshots.set(envKey, 'unavailable'); return 'unavailable'; }
   try {
-    const snap = await fetchJson('data/env-' + encodeURIComponent(envKey) + '.json');
+    const snap = await fetchJson('data/env-' + encodeURIComponent(envKey) + '.json', force);
     prepareSnapshot(snap);
     S.snapshots.set(envKey, snap);
     return snap;
