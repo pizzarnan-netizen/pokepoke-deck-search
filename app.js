@@ -674,7 +674,8 @@ function candRowHtml(deck, card, sub) {
 }
 function candidatesHtml(deck, build) {
   let h = '';
-  const others = deck.others || [];
+  const grow = (deck.rep?.cards || []).filter(c => c.count === 1 && c.avg != null && c.avg >= 1.5);
+  const others = [...(deck.others || []), ...grow].sort((a, b) => (b.adoptPct ?? 0) - (a.adoptPct ?? 0));
   if (others.length) {
     h += '<div class="section"><h2>入れ替え候補</h2>';
     for (const c of others) {
