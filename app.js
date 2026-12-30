@@ -249,7 +249,6 @@ function headerHtml() {
   }
   h += '</select>';
   h += `<button class="env-btn" data-action="refresh">更新</button>`;
-  h += `<a class="env-btn" href="play.html" style="text-decoration:none;display:inline-flex;align-items:center">対戦</a></div>`;
   // 集計行
   const env = envs.find(e => e.key === S.envKey);
   if (S.tab === 'prizes' && S.prizes) {
