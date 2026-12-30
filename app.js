@@ -190,6 +190,7 @@ async function refreshData() {
     const snap = await loadSnapshot(S.envKey, true);
     S.snap = (snap && snap !== 'unavailable') ? snap : null;
   }
+  S.refreshedAt = new Date().toISOString();
   S.loading = false; render();
 }
 async function loadCatalog() {
@@ -231,7 +232,7 @@ function headerHtml() {
   // 集計行
   const env = envs.find(e => e.key === S.envKey);
   if (S.snap) {
-    h += `<div class="meta-line"><b>${num(S.snap.tournaments)}大会</b>・<b>${num(S.snap.players)}人</b>・Limitless・更新 ${esc(fmtDateTime(S.snap.fetchedAt))}</div>`;
+    h += `<div class="meta-line"><b>${num(S.snap.tournaments)}大会</b>・<b>${num(S.snap.players)}人</b>・Limitless・更新 ${esc(fmtDateTime(S.refreshedAt || S.snap.fetchedAt))}</div>`;
   } else if (env) {
     h += `<div class="meta-line">${esc(envLabel(env))}${env.startDate ? '（' + esc(env.startDate) + '〜' + esc(env.endDate || '') + '）' : ''}</div>`;
   } else {
