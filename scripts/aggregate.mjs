@@ -644,14 +644,14 @@ function buildDeckStats(ctx, g, totalPlayers) {
   };
 
   // others: 代表構築にない採用カード全件（採用率順）
-  // cut: 代表構築の中で採用率90%以下のカード
+  // cut: 代表構築の中で採用率90%以下、または平均枚数が代表構築の枚数より0.5枚以上少ないカード
   const others = [...stats.values()]
     .filter((s) => !repNames.has(s.nameEn))
     .sort((a, b) => b.adoptRatio - a.adoptRatio || a.nameEn.localeCompare(b.nameEn))
     .map((s) => cardObj(s.nameEn));
   const cut = repEntry.cards
     .map((c) => cardObj(c.name, { count: c.count, printing: { set: c.set, number: c.number } }))
-    .filter((c) => (stats.get(c.nameEn)?.adoptRatio ?? 0) <= CUT_ADOPT_RATIO);
+    .filter((c) => (stats.get(c.nameEn)?.adoptRatio ?? 0) <= CUT_ADOPT_RATIO || (c.avg != null && c.count != null && c.avg < c.count - 0.5));
 
   // face: メイン＋相方＋核カード
   // メイン/相方は、最も多い表記のデッキ名の構成ポケモン順を基本とし、
