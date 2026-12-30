@@ -4,16 +4,110 @@
    QRコード生成は下部の自前実装 (MIT相当・外部ライブラリ不使用)。 */
 
 const ENERGY = [
-  { jp: '草', id: 1, file: 'grass' },
-  { jp: '炎', id: 2, file: 'fire' },
-  { jp: '水', id: 3, file: 'water' },
-  { jp: '雷', id: 4, file: 'lightning' },
-  { jp: '超', id: 5, file: 'psychic' },
-  { jp: '闘', id: 6, file: 'fighting' },
-  { jp: '悪', id: 7, file: 'darkness' },
-  { jp: '鋼', id: 8, file: 'metal' },
+  { jp: '草', id: 1, file: 'grass', en: 'Grass' },
+  { jp: '炎', id: 2, file: 'fire', en: 'Fire' },
+  { jp: '水', id: 3, file: 'water', en: 'Water' },
+  { jp: '雷', id: 4, file: 'lightning', en: 'Lightning' },
+  { jp: '超', id: 5, file: 'psychic', en: 'Psychic' },
+  { jp: '闘', id: 6, file: 'fighting', en: 'Fighting' },
+  { jp: '悪', id: 7, file: 'darkness', en: 'Darkness' },
+  { jp: '鋼', id: 8, file: 'metal', en: 'Metal' },
 ];
 const energyByJp = Object.fromEntries(ENERGY.map(e => [e.jp, e]));
+
+/* ---------------- i18n (日本語 / English) ---------------- */
+const STR = {
+  ja: {
+    title: 'ポケポケデッキ検索', refresh: '更新', pastEnv: '過去の環境', currentEnv: '現在の環境',
+    last7: '直近7日', notGenerated: '（未生成）', tournaments: n => n + '大会', players: n => n + '人',
+    updated: '更新', limitlessResults: 'Limitless大会結果', top4: 'ベスト4', entries: n => n + '件',
+    tabShare: '使用率順', tabWin: '勝率順', tabExp: '期待勝率順', tabMatrix: 'マトリクス', tabPrizes: '最新入賞',
+    deckSearchPh: 'デッキ名で検索（ひらがな可）', clearSearch: '検索をクリア',
+    share: '使用率', winRate: '勝率', expWin: '環境期待勝率', expected: '期待', ref: '参考値',
+    rank: n => n + '位', matrixJump: 'このデッキでマトリクスを見る', back: '‹ 戻る',
+    buildTab: '構築・入れ替え候補', matchTab: '相性表',
+    noDecks: '該当するデッキがありません', tryOther: '検索条件を変えてみてください。',
+    record: (w, l, d) => `${w}勝 ${l}敗 ${d}分`,
+    countOf: (a, b) => `${a}件 / 全${b}件`, totalCount: b => `全${b}件`,
+    loadFail: 'データを読み込めませんでした',
+    loadFailSub: 'data/index.json がまだ生成されていないか、通信に失敗しています。',
+    reload: '再読み込み', envNotGen: name => name + ' は未生成です',
+    envNotGenSub: 'この環境の集計データはまだ生成されていません。他の環境を選んでください。',
+    today: '今日', yesterday: '昨日',
+    noPrizes: '最新入賞はまだありません', noPrizesSub: '昨日・今日の大会結果が集計されると表示されます。',
+    cardsCount: n => n + '枚',
+    addDeck: 'デッキ追加', none: 'なし', games: n => n + '戦',
+    corner: '相手→<br>自分↓', totalWin: '合算<br>勝率',
+    legend: '<br>斜線＋破線枠は10戦未満（参考値）。合算勝率は表示中の他デッキとの合計。',
+    orMore: '%以上', range: (a, b) => `${a}%以上${b}%未満`, under: n => n + '%未満',
+    repBuild: '代表構築', adopt: '採用', avg: '平均', inBuild: n => '構築内 ' + n + '枚',
+    energyPick: 'エネルギー選択（1〜3種）', reset: '戻す', makeQr: 'QRコード生成',
+    candidates: '入れ替え候補', cutCandidates: '抜く候補', otherCards: 'その他のカード',
+    cardSearchPh: 'カード名で検索（ひらがな可）', loadingCards: 'カード一覧を読み込み中…',
+    noCards: '該当するカードがありません', trainer: 'トレーナー', pokemon: 'ポケモン',
+    byGames: '試合数順', byWin: '勝率順', favored: '有利', unfavored: '不利', matchCount: n => n + '件',
+    noMatchData: '対戦データがありません', close: '閉じる', savePng: 'PNG保存',
+    zoomLabel: name => name + 'を拡大', energyAlt: name => name + 'エネルギー',
+    decrease: '減らす', increase: '増やす', add: '追加',
+    qrError: name => `「${name}」のQR用番号が未登録のため生成できません`,
+  },
+  en: {
+    title: 'Poké Pocket Deck Search', refresh: 'Refresh', pastEnv: 'Past formats', currentEnv: 'Current format',
+    last7: 'Last 7 days', notGenerated: ' (not generated)', tournaments: n => n + ' tournaments', players: n => n + ' players',
+    updated: 'Updated', limitlessResults: 'Limitless tournament results', top4: 'Top 4', entries: n => n + ' entries',
+    tabShare: 'By usage', tabWin: 'By win rate', tabExp: 'By expected WR', tabMatrix: 'Matrix', tabPrizes: 'Latest Top 4',
+    deckSearchPh: 'Search decks', clearSearch: 'Clear search',
+    share: 'Usage', winRate: 'Win rate', expWin: 'Expected win rate', expected: 'Exp.', ref: 'Ref.',
+    rank: n => '#' + n, matrixJump: 'View this deck in the matrix', back: '‹ Back',
+    buildTab: 'Build & swaps', matchTab: 'Matchups',
+    noDecks: 'No decks found', tryOther: 'Try a different search.',
+    record: (w, l, d) => `${w}W ${l}L ${d}D`,
+    countOf: (a, b) => `${a} / ${b} decks`, totalCount: b => `${b} decks`,
+    loadFail: 'Could not load data',
+    loadFailSub: 'data/index.json may not be generated yet, or the connection failed.',
+    reload: 'Reload', envNotGen: name => name + ' is not generated yet',
+    envNotGenSub: 'Data for this format has not been generated yet. Please choose another format.',
+    today: 'Today', yesterday: 'Yesterday',
+    noPrizes: 'No recent Top 4 yet', noPrizesSub: 'Results from yesterday and today will appear here once aggregated.',
+    cardsCount: n => '×' + n,
+    addDeck: 'Add deck', none: 'None', games: n => n + ' games',
+    corner: 'Opp. →<br>You ↓', totalWin: 'Total<br>WR',
+    legend: '<br>Hatched / dashed cells: under 10 games (reference). Total WR is vs. the other decks shown.',
+    orMore: '%+', range: (a, b) => `${a}–${b}%`, under: n => 'Under ' + n + '%',
+    repBuild: 'Representative build', adopt: 'Usage', avg: 'Avg', inBuild: n => 'In build ×' + n,
+    energyPick: 'Energy (choose 1–3)', reset: 'Reset', makeQr: 'Generate QR code',
+    candidates: 'Swap candidates', cutCandidates: 'Cut candidates', otherCards: 'Other cards',
+    cardSearchPh: 'Search cards', loadingCards: 'Loading card list…',
+    noCards: 'No cards found', trainer: 'Trainer', pokemon: 'Pokémon',
+    byGames: 'By games', byWin: 'By win rate', favored: 'Favored', unfavored: 'Unfavored', matchCount: n => n,
+    noMatchData: 'No matchup data', close: 'Close', savePng: 'Save PNG',
+    zoomLabel: name => 'Enlarge ' + name, energyAlt: name => name + ' Energy',
+    decrease: 'Decrease', increase: 'Increase', add: 'Add',
+    qrError: name => `Cannot generate QR: no QR number registered for "${name}"`,
+  },
+};
+/* 環境（拡張）名の英語表記。コードも併記するので未訳でも識別できる */
+const ENV_EN = {
+  last7: 'Last 7 days', c2: 'Legend of the Silver Sea', c1: 'Dual Fusion',
+  b4b: 'High-Class Pack MEGA', b4a: 'Team Rocket Ambition', b4: 'Ruler of the Skies',
+  b3b: 'Miracle Days', b3a: 'Paradox Advance', b3: 'Wave Beat',
+  b2b: 'Shining Mega', b2a: 'Paldea Wonder', b2: 'Dream Parade',
+  b1a: 'Crimson Blaze', b1: 'Mega Rising',
+  a4b: 'Deluxe Pack: ex', a4a: 'Secluded Springs', a4: 'Wisdom of Sea and Sky',
+  a3b: 'Eevee Grove', a3a: 'Extradimensional Crisis', a3: 'Celestial Guardians',
+  a2b: 'Shining Revelry', a2a: 'Triumphant Light', a2: 'Space-Time Smackdown',
+  a1a: 'Mythical Island', a1: 'Genetic Apex',
+};
+function initialLang() {
+  try {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (q === 'en' || q === 'ja') return q;
+    const saved = localStorage.getItem('lang');
+    if (saved === 'en' || saved === 'ja') return saved;
+  } catch (e) {}
+  return 'ja';
+}
+
 
 const S = {
   index: null,          // data/index.json
@@ -22,6 +116,7 @@ const S = {
   snapshots: new Map(), // envKey -> snapshot | 'unavailable' | 'error'
   snap: null,
   loading: true,
+  lang: initialLang(),
   refreshedAt: (() => { try { return localStorage.getItem('refreshedAt'); } catch (e) { return null; } })(),
   view: 'ranking',      // 'ranking' | 'detail'
   tab: 'share',         // 'share' | 'win' | 'exp' | 'matrix' | 'prizes'
@@ -107,15 +202,47 @@ if (typeof window !== 'undefined' && window.addEventListener) {
 const $ = sel => document.querySelector(sel);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct1 = v => (v == null || isNaN(v)) ? '—' : (Math.round(v * 10) / 10).toFixed(1) + '%';
-const num = v => (v ?? 0).toLocaleString('ja-JP');
+const num = v => (v ?? 0).toLocaleString(isEn() ? 'en-US' : 'ja-JP');
 function fmtDateTime(iso) {
   if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d)) return '';
-  return new Intl.DateTimeFormat('ja-JP', {
+  return new Intl.DateTimeFormat(isEn() ? 'en-US' : 'ja-JP', {
     timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric',
     hour: '2-digit', minute: '2-digit', hour12: false,
   }).format(d);
+}
+
+const isEn = () => S.lang === 'en';
+const t = key => (STR[S.lang] && STR[S.lang][key]) ?? STR.ja[key] ?? key;
+function cardName(card) {
+  if (!card) return '';
+  return isEn() ? (card.nameEn || card.nameJp || '') : (card.nameJp || card.nameEn || '');
+}
+/* デッキ名: 日本語は nameJp。英語は顔カード（メイン順）の nameEn を + でつなぐ。
+   nameEn はLimitless表記順で主軸が後ろに来ることがあるため（例: ルギアex+カメックス）。
+   構成数は日本語名の + の数に合わせる（単体デッキは1枚だけ）。 */
+function deckName(deck) {
+  if (!deck) return '';
+  if (!isEn()) return deck.nameJp || deck.nameEn || '';
+  const parts = deck.nameJp ? deck.nameJp.split('+').length : 1;
+  const face = (deck.face || []).slice(0, parts).map(c => c.nameEn).filter(Boolean);
+  if (face.length) return face.join(' + ');
+  return deck.nameEn || deck.nameJp || '';
+}
+function energyName(jp) { const e = energyByJp[jp]; return e ? (isEn() ? e.en : e.jp) : jp; }
+function langBtnHtml() {
+  return `<button class="lang-btn" data-action="lang" aria-label="Language / 言語">` +
+    `<span class="${isEn() ? 'on' : ''}">EN</span><span class="sep">/</span><span class="${isEn() ? '' : 'on'}">JP</span></button>`;
+}
+function titleRowHtml() {
+  return `<div class="title-row"><div class="app-title">${esc(t('title'))}</div>${langBtnHtml()}</div>`;
+}
+function applyLang() {
+  try {
+    document.documentElement.lang = S.lang;
+    document.title = t('title');
+  } catch (e) {}
 }
 /* ひらがな→カタカナ変換して検索照合用に正規化 */
 function normalizeSearch(s) {
@@ -136,12 +263,14 @@ function registerCard(card) {
 }
 function cardImgHtml(card, cls, zoomable) {
   const id = registerCard(card);
-  const src = card.imageJp || card.imageEn || '';
-  const fb = (card.imageJp && card.imageEn) ? card.imageEn : '';
+  const primary = isEn() ? card.imageEn : card.imageJp;
+  const secondary = isEn() ? card.imageJp : card.imageEn;
+  const src = primary || secondary || '';
+  const fb = (primary && secondary) ? secondary : '';
   const inner = src
-    ? `<img src="${esc(src)}" ${fb ? `data-fallback="${esc(fb)}"` : ''} data-name="${esc(card.nameJp || card.nameEn || '')}" alt="${esc(card.nameJp || card.nameEn || '')}" loading="lazy" onload="this.classList.add('loaded')">`
-    : `<div class="card-tile">${esc(card.nameJp || card.nameEn || '?')}</div>`;
-  return `<div class="card-img ${cls || ''}" ${zoomable ? `data-zoom="${esc(id)}" role="button" aria-label="${esc(card.nameJp || '')}を拡大"` : ''}>${inner}</div>`;
+    ? `<img src="${esc(src)}" ${fb ? `data-fallback="${esc(fb)}"` : ''} data-name="${esc(cardName(card))}" alt="${esc(cardName(card))}" loading="lazy" onload="this.classList.add('loaded')">`
+    : `<div class="card-tile">${esc(cardName(card) || '?')}</div>`;
+  return `<div class="card-img ${cls || ''}" ${zoomable ? `data-zoom="${esc(id)}" role="button" aria-label="${esc(t('zoomLabel')(cardName(card)))}"` : ''}>${inner}</div>`;
 }
 /* face: メイン大+2枚。2枚以下は空白で縦ラインを揃える */
 function faceHtml(deck, zoomable) {
@@ -156,7 +285,7 @@ function faceHtml(deck, zoomable) {
 function energyColHtml(deck) {
   const list = (deck.energy || []).filter(jp => energyByJp[jp]);
   return '<div class="energy-col">' + list.map(jp =>
-    `<img src="assets/energy-${energyByJp[jp].file}.png" alt="${esc(jp)}エネルギー" title="${esc(jp)}">`).join('') + '</div>';
+    `<img src="assets/energy-${energyByJp[jp].file}.png" alt="${esc(t('energyAlt')(energyName(jp)))}" title="${esc(energyName(jp))}">`).join('') + '</div>';
 }
 function winBarHtml(rate) { // rate: 0-100
   const cls = rate >= 55 ? '' : rate >= 45 ? 'mid' : 'low';
@@ -282,48 +411,51 @@ async function loadCatalog() {
 
 /* ---------------- header / tabs ---------------- */
 const RANK_TABS = [
-  { key: 'share', label: '使用率順' },
-  { key: 'win', label: '勝率順' },
-  { key: 'exp', label: '期待勝率順' },
-  { key: 'matrix', label: 'マトリクス' },
-  { key: 'prizes', label: '最新入賞' },
+  { key: 'share', labelKey: 'tabShare' },
+  { key: 'win', labelKey: 'tabWin' },
+  { key: 'exp', labelKey: 'tabExp' },
+  { key: 'matrix', labelKey: 'tabMatrix' },
+  { key: 'prizes', labelKey: 'tabPrizes' },
 ];
 function currentEnv() { return (S.index?.environments || []).find(e => e.current); }
-function envLabel(e) { return e.label + (e.code ? ' ' + e.code : ''); }
+function envLabel(e) {
+  const base = isEn() ? (ENV_EN[e.key] || e.label) : e.label;
+  return base + (e.code ? ' ' + e.code : '');
+}
 
 function headerHtml() {
-  if (S.view === 'detail' && S.snap && S.snap._byKey.get(S.deckKey)) return detailHeaderHtml();
+  if (S.view === 'detail' && S.snap && S.snap._byKey.get(S.deckKey)) return titleRowHtml() + detailHeaderHtml();
   const envs = S.index?.environments || [];
   const last7 = envs.find(e => e.key === 'last7');
   const cur = currentEnv();
   const past = envs.filter(e => !e.current && e.key !== 'last7');
   const pastSelected = past.some(e => e.key === S.envKey);
-  let h = '<div class="env-row">';
-  h += `<button class="env-btn ${S.envKey === 'last7' ? 'active' : ''}" data-action="env" data-key="last7" ${last7 ? '' : 'disabled'}>${esc(last7 ? last7.label : '直近7日')}</button>`;
-  h += `<button class="env-btn ${cur && S.envKey === cur.key ? 'active' : ''}" data-action="env" data-key="${esc(cur ? cur.key : '')}" ${cur ? '' : 'disabled'}>${esc(cur ? envLabel(cur) : '現在の環境')}</button>`;
-  h += `<select class="env-btn ${pastSelected ? 'active' : ''}" id="past-select" aria-label="過去の環境" ${past.length ? '' : 'disabled'}>`;
-  h += `<option value="" ${pastSelected ? '' : 'selected'}>過去の環境</option>`;
+  let h = titleRowHtml() + '<div class="env-row">';
+  h += `<button class="env-btn ${S.envKey === 'last7' ? 'active' : ''}" data-action="env" data-key="last7" ${last7 ? '' : 'disabled'}>${esc(last7 ? envLabel(last7) : t('last7'))}</button>`;
+  h += `<button class="env-btn ${cur && S.envKey === cur.key ? 'active' : ''}" data-action="env" data-key="${esc(cur ? cur.key : '')}" ${cur ? '' : 'disabled'}>${esc(cur ? envLabel(cur) : t('currentEnv'))}</button>`;
+  h += `<select class="env-btn ${pastSelected ? 'active' : ''}" id="past-select" aria-label="${esc(t('pastEnv'))}" ${past.length ? '' : 'disabled'}>`;
+  h += `<option value="" ${pastSelected ? '' : 'selected'}>${esc(t('pastEnv'))}</option>`;
   for (const e of past) {
-    h += `<option value="${esc(e.key)}" ${S.envKey === e.key ? 'selected' : ''}>${esc(envLabel(e))}${e.available === false ? '（未生成）' : ''}</option>`;
+    h += `<option value="${esc(e.key)}" ${S.envKey === e.key ? 'selected' : ''}>${esc(envLabel(e))}${e.available === false ? t('notGenerated') : ''}</option>`;
   }
   h += '</select>';
-  h += `<button class="env-btn" data-action="refresh">更新</button></div>`;
+  h += `<button class="env-btn" data-action="refresh">${esc(t('refresh'))}</button></div>`;
   // 集計行
   const env = envs.find(e => e.key === S.envKey);
   if (S.tab === 'prizes' && S.prizes) {
-    h += `<div class="meta-line"><b>${num(S.prizes.tournaments?.length)}大会</b>・ベスト4 <b>${num(S.prizes.total)}件</b>・Limitless・更新 ${esc(fmtDateTime(S.refreshedAt || S.prizes.generatedAt))}</div>`;
+    h += `<div class="meta-line"><b>${esc(t('tournaments')(num(S.prizes.tournaments?.length)))}</b>・${esc(t('top4'))} <b>${esc(t('entries')(num(S.prizes.total)))}</b>・Limitless・${esc(t('updated'))} ${esc(fmtDateTime(S.refreshedAt || S.prizes.generatedAt))}</div>`;
   } else if (S.snap) {
-    h += `<div class="meta-line"><b>${num(S.snap.tournaments)}大会</b>・<b>${num(S.snap.players)}人</b>・Limitless・更新 ${esc(fmtDateTime(S.refreshedAt || S.snap.fetchedAt))}</div>`;
+    h += `<div class="meta-line"><b>${esc(t('tournaments')(num(S.snap.tournaments)))}</b>・<b>${esc(t('players')(num(S.snap.players)))}</b>・Limitless・${esc(t('updated'))} ${esc(fmtDateTime(S.refreshedAt || S.snap.fetchedAt))}</div>`;
   } else if (env) {
     h += `<div class="meta-line">${esc(envLabel(env))}${env.startDate ? '（' + esc(env.startDate) + '〜' + esc(env.endDate || '') + '）' : ''}</div>`;
   } else {
-    h += '<div class="meta-line">Limitless大会結果</div>';
+    h += `<div class="meta-line">${esc(t('limitlessResults'))}</div>`;
   }
-  h += tabRowHtml(RANK_TABS.map(t => ({ ...t, active: S.tab === t.key, action: 'tab' })));
+  h += tabRowHtml(RANK_TABS.map(tb => ({ ...tb, label: t(tb.labelKey), active: S.tab === tb.key, action: 'tab' })));
   if (S.tab !== 'matrix' && S.tab !== 'prizes') {
     h += `<div class="search-row"><div class="search-box">
-      <input id="deck-search" type="search" placeholder="デッキ名で検索（ひらがな可）" value="${esc(S.query)}" autocomplete="off">
-      ${S.query ? '<button class="search-clear" data-action="clear-query" aria-label="検索をクリア">×</button>' : ''}
+      <input id="deck-search" type="search" placeholder="${esc(t('deckSearchPh'))}" value="${esc(S.query)}" autocomplete="off">
+      ${S.query ? `<button class="search-clear" data-action="clear-query" aria-label="${esc(t('clearSearch'))}">×</button>` : ''}
     </div><div class="search-count" id="search-count"></div></div>`;
   }
   return h;
@@ -340,19 +472,20 @@ function detailHeaderHtml() {
   const expRank = S.snap._rankExp.get(deck.key);
   const games = (deck.mw || 0) + (deck.ml || 0) + (deck.md || 0);
   let h = '<div class="detail-head">' + faceHtml(deck, true) +
-    '<div class="deck-main"><div class="deck-name">' + esc(deck.nameJp || deck.nameEn) + '</div>' +
+    '<div class="deck-main"><div class="deck-name">' + esc(deckName(deck)) + '</div>' +
     '<div class="energy-row">' + (deck.energy || []).filter(jp => energyByJp[jp]).map(jp =>
-      `<img src="assets/energy-${energyByJp[jp].file}.png" alt="${esc(jp)}エネルギー">`).join('') + '</div></div></div>';
+      `<img src="assets/energy-${energyByJp[jp].file}.png" alt="${esc(t('energyAlt')(energyName(jp)))}">`).join('') + '</div></div></div>';
+  const refBadge = games < 30 || (deck.count || 0) < 20 ? `<span class="badge-ref">${esc(t('ref'))}</span>` : '';
   h += '<div class="stat-trio">' +
-    `<div class="stat-box"><div class="lab">使用率</div><div class="val">${pct1(deck.sharePct)}</div><div class="rk">${shareRank}位</div></div>` +
-    `<div class="stat-box"><div class="lab">勝率${games < 30 || (deck.count || 0) < 20 ? '<span class="badge-ref">参考値</span>' : ''}</div><div class="val">${pct1(deck.winPct)}</div><div class="rk">${winRank}位</div></div>` +
-    `<div class="stat-box"><div class="lab">環境期待勝率${games < 30 || (deck.count || 0) < 20 ? '<span class="badge-ref">参考値</span>' : ''}</div><div class="val">${pct1(deck._exp)}</div><div class="rk">${expRank}位</div></div>` +
+    `<div class="stat-box"><div class="lab">${esc(t('share'))}</div><div class="val">${pct1(deck.sharePct)}</div><div class="rk">${esc(t('rank')(shareRank))}</div></div>` +
+    `<div class="stat-box"><div class="lab">${esc(t('winRate'))}${refBadge}</div><div class="val">${pct1(deck.winPct)}</div><div class="rk">${esc(t('rank')(winRank))}</div></div>` +
+    `<div class="stat-box"><div class="lab">${esc(t('expWin'))}${refBadge}</div><div class="val">${pct1(deck._exp)}</div><div class="rk">${esc(t('rank')(expRank))}</div></div>` +
     '</div>';
-  h += '<button class="matrix-jump" data-action="matrix-jump">このデッキでマトリクスを見る</button>';
+  h += `<button class="matrix-jump" data-action="matrix-jump">${esc(t('matrixJump'))}</button>`;
   h += tabRowHtml([
-    { key: '', label: '‹ 戻る', action: 'back', cls: 'back' },
-    { key: 'build', label: '構築・入れ替え候補', action: 'detail-tab', active: S.detailTab === 'build' },
-    { key: 'match', label: '相性表', action: 'detail-tab', active: S.detailTab === 'match' },
+    { key: '', label: t('back'), action: 'back', cls: 'back' },
+    { key: 'build', label: t('buildTab'), action: 'detail-tab', active: S.detailTab === 'build' },
+    { key: 'match', label: t('matchTab'), action: 'detail-tab', active: S.detailTab === 'match' },
   ]);
   return h;
 }
@@ -373,7 +506,7 @@ function rankingHtml() {
   if (!S.snap) return unavailableHtml();
   if (S.tab === 'matrix') return matrixHtml();
   const rows = filteredDecks();
-  if (!rows.length) return '<div class="empty-msg"><div class="big">該当するデッキがありません</div>検索条件を変えてみてください。</div>';
+  if (!rows.length) return `<div class="empty-msg"><div class="big">${esc(t('noDecks'))}</div>${esc(t('tryOther'))}</div>`;
   return rows.map(({ deck, rank }) => {
     const games = (deck.mw || 0) + (deck.ml || 0) + (deck.md || 0);
     const mainPct = S.tab === 'exp' ? deck._exp : S.tab === 'share' ? deck.sharePct : deck.winPct;
@@ -386,17 +519,17 @@ function rankingHtml() {
       ${faceHtml(deck, false)}
       ${energyColHtml(deck)}
       <div class="deck-main">
-        <div class="deck-name">${esc(deck.nameJp || deck.nameEn)}</div>
+        <div class="deck-name">${esc(deckName(deck))}</div>
         <div class="deck-sub">
-          <span>使用率 <b>${pct1(deck.sharePct)}</b></span>
-          <span>期待 <b>${pct1(deck._exp)}</b></span>
-          <span>${num(deck.count)}人</span>
+          <span>${esc(t('share'))} <b>${pct1(deck.sharePct)}</b></span>
+          <span>${esc(t('expected'))} <b>${pct1(deck._exp)}</b></span>
+          <span>${esc(t('players')(num(deck.count)))}</span>
         </div>
       </div>
       <div class="win-cell">
-        <div class="win-head">${S.tab !== 'share' && (games < 30 || (deck.count || 0) < 20) ? '<span class="badge-ref">参考値</span>' : ''}<span class="win-pct">${pct1(mainPct)}</span></div>
+        <div class="win-head">${S.tab !== 'share' && (games < 30 || (deck.count || 0) < 20) ? `<span class="badge-ref">${esc(t('ref'))}</span>` : ''}<span class="win-pct">${pct1(mainPct)}</span></div>
         ${barHtml}
-        <div class="win-record">${num(deck.mw)}勝 ${num(deck.ml)}敗 ${num(deck.md)}分</div>
+        <div class="win-record">${esc(t('record')(num(deck.mw), num(deck.ml), num(deck.md)))}</div>
       </div>
     </button>`;
   }).join('');
@@ -405,17 +538,17 @@ function updateSearchCount() {
   const el = $('#search-count');
   if (!el || !S.snap || S.tab === 'matrix' || S.tab === 'prizes') return;
   const total = (S.snap.decks || []).length;
-  el.textContent = S.query ? `${filteredDecks().length}件 / 全${total}件` : `全${total}件`;
+  el.textContent = S.query ? t('countOf')(filteredDecks().length, total) : t('totalCount')(total);
 }
 function unavailableHtml() {
   if (S.indexError) {
-    return `<div class="empty-msg"><div class="big">データを読み込めませんでした</div>
-      data/index.json がまだ生成されていないか、通信に失敗しています。
-      <br><button class="retry-btn" data-action="refresh">再読み込み</button></div>`;
+    return `<div class="empty-msg"><div class="big">${esc(t('loadFail'))}</div>
+      ${esc(t('loadFailSub'))}
+      <br><button class="retry-btn" data-action="refresh">${esc(t('reload'))}</button></div>`;
   }
   const env = (S.index?.environments || []).find(e => e.key === S.envKey);
-  return `<div class="empty-msg"><div class="big">${esc(env ? envLabel(env) : '')} は未生成です</div>
-    この環境の集計データはまだ生成されていません。他の環境を選んでください。</div>`;
+  return `<div class="empty-msg"><div class="big">${esc(t('envNotGen')(env ? envLabel(env) : ''))}</div>
+    ${esc(t('envNotGenSub'))}</div>`;
 }
 
 
@@ -424,8 +557,8 @@ function prizeDateLabel(dateStr) {
   const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
   const y = new Date(Date.now() + 9 * 3600 * 1000 - 86400000).toISOString().slice(0, 10);
   const md = dateStr ? `${Number(dateStr.slice(5, 7))}/${Number(dateStr.slice(8, 10))}` : '';
-  if (dateStr === today) return `今日 ${md}`;
-  if (dateStr === y) return `昨日 ${md}`;
+  if (dateStr === today) return `${t('today')} ${md}`;
+  if (dateStr === y) return `${t('yesterday')} ${md}`;
   return md;
 }
 function prizesHtml() {
@@ -433,29 +566,29 @@ function prizesHtml() {
     return '<div class="skeleton">' + '<div class="sk-row"><div class="sk-card"></div><div class="sk-lines"><div class="sk-line w60"></div><div class="sk-line w40"></div></div><div class="sk-num"></div></div>'.repeat(6) + '</div>';
   }
   if (!S.prizes || !(S.prizes.tournaments || []).length) {
-    return `<div class="empty-msg"><div class="big">最新入賞はまだありません</div>
-      昨日・今日の大会結果が集計されると表示されます。
-      <br><button class="retry-btn" data-action="refresh">再読み込み</button></div>`;
+    return `<div class="empty-msg"><div class="big">${esc(t('noPrizes'))}</div>
+      ${esc(t('noPrizesSub'))}
+      <br><button class="retry-btn" data-action="refresh">${esc(t('reload'))}</button></div>`;
   }
   let h = '';
-  for (const t of S.prizes.tournaments) {
-    h += `<div class="prize-tourney"><span class="prize-date">${esc(prizeDateLabel(t.date))}</span>
-      <span class="prize-tname">${esc(t.name)}</span>
-      <span class="prize-players">${num(t.players)}人</span></div>`;
-    for (const e of t.entries || []) {
+  for (const tn of S.prizes.tournaments) {
+    h += `<div class="prize-tourney"><span class="prize-date">${esc(prizeDateLabel(tn.date))}</span>
+      <span class="prize-tname">${esc(tn.name)}</span>
+      <span class="prize-players">${esc(t('players')(num(tn.players)))}</span></div>`;
+    for (const e of tn.entries || []) {
       const open = S.prizeOpen.has(e.id);
       h += `<button class="deck-row prize-row" data-action="prize-toggle" data-key="${esc(e.id)}" aria-expanded="${open}">
-        <div class="rank ${e.placing === 1 ? 'top' : ''}">${e.placing}位</div>
+        <div class="rank ${e.placing === 1 ? 'top' : ''}">${esc(t('rank')(e.placing))}</div>
         ${faceHtml(e, false)}
         ${energyColHtml(e)}
         <div class="deck-main">
-          <div class="deck-name">${esc(e.nameJp || e.nameEn)}</div>
+          <div class="deck-name">${esc(deckName(e))}</div>
           <div class="deck-sub"><span>${esc(e.player)}</span></div>
         </div>
         <div class="win-cell">
           <div class="win-head"><span class="win-pct">${pct1(e.winPct)}</span></div>
           ${winBarHtml(e.winPct ?? 0)}
-          <div class="win-record">${e.wins}勝 ${e.losses}敗 ${e.ties}分</div>
+          <div class="win-record">${esc(t('record')(e.wins, e.losses, e.ties))}</div>
         </div>
         <div class="prize-chev">${open ? '▴' : '▾'}</div>
       </button>`;
@@ -464,8 +597,8 @@ function prizesHtml() {
         for (const c of e.cards || []) {
           registerCard(c);
           h += `<div class="grid-card">${cardImgHtml(c, '', true)}
-            <div class="cname">${esc(c.nameJp || c.nameEn)}</div>
-            <div class="adopt">${c.count}枚</div></div>`;
+            <div class="cname">${esc(cardName(c))}</div>
+            <div class="adopt">${esc(t('cardsCount')(c.count))}</div></div>`;
         }
         h += '</div></div>';
       }
@@ -497,13 +630,13 @@ function matrixHtml() {
   const top = S.snap._sorted.share.slice(0, 10);
   const extra = S.matrixExtra ? S.snap._byKey.get(S.matrixExtra) : null;
   const cols = extra ? [...top, extra] : top;
-  let bar = '<div class="matrix-extra"><label>デッキ追加</label>' +
-    `<button class="matrix-extra-btn" data-action="matrix-extra-toggle">${extra ? faceHtml(extra, false) + '<span>' + esc(extra.nameJp || extra.nameEn) + '</span>' : '<span>なし</span>'}<span class="chev">▾</span></button></div>`;
+  let bar = `<div class="matrix-extra"><label>${esc(t('addDeck'))}</label>` +
+    `<button class="matrix-extra-btn" data-action="matrix-extra-toggle">${extra ? faceHtml(extra, false) + '<span>' + esc(deckName(extra)) + '</span>' : `<span>${esc(t('none'))}</span>`}<span class="chev">▾</span></button></div>`;
   if (S.matrixExtraOpen) {
     bar += '<div class="matrix-extra-list">' +
-      `<button class="matrix-extra-row" data-action="matrix-extra-pick" data-key=""><span class="none-label">なし</span></button>` +
+      `<button class="matrix-extra-row" data-action="matrix-extra-pick" data-key=""><span class="none-label">${esc(t('none'))}</span></button>` +
       S.snap._sorted.share.slice(10).map(d =>
-        `<button class="matrix-extra-row ${S.matrixExtra === d.key ? 'sel' : ''}" data-action="matrix-extra-pick" data-key="${esc(d.key)}">${faceHtml(d, false)}<span class="nm">${esc(d.nameJp || d.nameEn)}</span><span class="sh">${pct1(d.sharePct)}</span></button>`).join('') +
+        `<button class="matrix-extra-row ${S.matrixExtra === d.key ? 'sel' : ''}" data-action="matrix-extra-pick" data-key="${esc(d.key)}">${faceHtml(d, false)}<span class="nm">${esc(deckName(d))}</span><span class="sh">${pct1(d.sharePct)}</span></button>`).join('') +
       '</div>';
   }
   bar += '<div class="matrix-bar" id="matrix-bar">';
@@ -512,9 +645,9 @@ function matrixHtml() {
     const col = S.snap._byKey.get(S.matrixSel.col);
     const m = row?._match.get(col?.key);
     if (row && col && m) {
-      bar += `<b>${esc(row.nameJp || row.nameEn)}</b> vs <b>${esc(col.nameJp || col.nameEn)}</b>` +
-        `<span>勝率 <b>${pct1(winRateOf(m))}</b></span><span>${m.w}勝 ${m.l}敗 ${m.d}分（${gamesOf(m)}戦）</span>` +
-        (gamesOf(m) < 10 ? '<span class="badge-ref">参考値</span>' : '');
+      bar += `<b>${esc(deckName(row))}</b> vs <b>${esc(deckName(col))}</b>` +
+        `<span>${esc(t('winRate'))} <b>${pct1(winRateOf(m))}</b></span><span>${esc(t('record')(m.w, m.l, m.d))} (${esc(t('games')(gamesOf(m)))})</span>` +
+        (gamesOf(m) < 10 ? `<span class="badge-ref">${esc(t('ref'))}</span>` : '');
     }
   } else {
     bar += '';
@@ -522,13 +655,13 @@ function matrixHtml() {
   bar += '</div>';
 
   let h = bar + '<div class="matrix-wrap"><table class="matrix"><thead><tr>';
-  h += '<th class="corner">相手→<br>自分↓</th>';
+  h += `<th class="corner">${t('corner')}</th>`;
   for (const col of cols) {
-    h += `<th class="col-head ${extra && col === extra ? 'extra' : ''}"><button data-action="open-deck" data-key="${esc(col.key)}" aria-label="${esc(col.nameJp || col.nameEn)}">${faceHtml(col, false)}</button></th>`;
+    h += `<th class="col-head ${extra && col === extra ? 'extra' : ''}"><button data-action="open-deck" data-key="${esc(col.key)}" aria-label="${esc(deckName(col))}">${faceHtml(col, false)}</button></th>`;
   }
-  h += '<th class="total-head">合算<br>勝率</th></tr></thead><tbody>';
+  h += `<th class="total-head">${t('totalWin')}</th></tr></thead><tbody>`;
   for (const row of cols) {
-    h += `<tr class="${extra && row === extra ? 'extra-row' : ''}"><th class="row-head"><button data-action="open-deck" data-key="${esc(row.key)}" aria-label="${esc(row.nameJp || row.nameEn)}">${faceHtml(row, false)}</button></th>`;
+    h += `<tr class="${extra && row === extra ? 'extra-row' : ''}"><th class="row-head"><button data-action="open-deck" data-key="${esc(row.key)}" aria-label="${esc(deckName(row))}">${faceHtml(row, false)}</button></th>`;
     let tw = 0, tl = 0;
     for (const col of cols) {
       if (col === row) { h += '<td class="cell self">—</td>'; continue; }
@@ -547,12 +680,12 @@ function matrixHtml() {
   }
   h += '</tbody></table></div>';
   h += '<div class="matrix-legend">' +
-    `<span class="sym">${symSvg('dbl', 14)}</span>65%以上` +
-    `<span class="sym">${symSvg('circ', 14)}</span>55%以上65%未満` +
-    `<span class="sym">${symSvg('tri', 14)}</span>45%以上55%未満` +
-    `<span class="sym">${symSvg('triF', 14)}</span>35%以上45%未満` +
-    `<span class="sym">${symSvg('cross', 14)}</span>35%未満` +
-    '<br>斜線＋破線枠は10戦未満（参考値）。合算勝率は表示中の他デッキとの合計。</div>';
+    `<span class="sym">${symSvg('dbl', 14)}</span>65${esc(t('orMore'))}` +
+    `<span class="sym">${symSvg('circ', 14)}</span>${esc(t('range')(55, 65))}` +
+    `<span class="sym">${symSvg('tri', 14)}</span>${esc(t('range')(45, 55))}` +
+    `<span class="sym">${symSvg('triF', 14)}</span>${esc(t('range')(35, 45))}` +
+    `<span class="sym">${symSvg('cross', 14)}</span>${esc(t('under')(35))}` +
+    esc(t('legend')).replace('&lt;br&gt;', '<br>') + '</div>';
   return h;
 }
 
@@ -607,32 +740,32 @@ function stepperHtml(deck, card) {
   const cap = 2 - sameNameCount(build, card, cardId(card));
   const canPlus = count < 2 && count < cap;
   return `<div class="stepper">
-    <button data-action="step" data-delta="-1" data-card="${esc(cardId(card))}" ${count <= 0 ? 'disabled' : ''} aria-label="減らす">−</button>
+    <button data-action="step" data-delta="-1" data-card="${esc(cardId(card))}" ${count <= 0 ? 'disabled' : ''} aria-label="${esc(t('decrease'))}">−</button>
     <span class="cnt">${count}</span>
-    <button data-action="step" data-delta="1" data-card="${esc(cardId(card))}" ${canPlus ? '' : 'disabled'} aria-label="増やす">+</button>
+    <button data-action="step" data-delta="1" data-card="${esc(cardId(card))}" ${canPlus ? '' : 'disabled'} aria-label="${esc(t('increase'))}">+</button>
   </div>`;
 }
 function adoptLine(card) {
   const parts = [];
-  if (card.adoptPct != null) parts.push('採用 ' + pct1(card.adoptPct));
-  if (card.avg != null) parts.push('平均 ' + (Math.round(card.avg * 10) / 10) + '枚');
+  if (card.adoptPct != null) parts.push(t('adopt') + ' ' + pct1(card.adoptPct));
+  if (card.avg != null) parts.push(t('avg') + ' ' + (Math.round(card.avg * 10) / 10) + (isEn() ? '' : '枚'));
   return parts.length ? `<div class="adopt">${parts.join('<br>')}</div>` : '';
 }
 function buildHtml(deck) {
   const build = getBuild(deck);
   const rep = deck.rep || {};
-  let h = '<div class="section"><h2>代表構築</h2>';
+  let h = `<div class="section"><h2>${esc(t('repBuild'))}</h2>`;
   if (rep.tournament) {
-    h += `<div class="rep-meta">${esc(rep.tournament)}${rep.date ? '（' + esc(rep.date) + '）' : ''} ` +
-      `${rep.placing != null ? rep.placing + '位' : ''}${rep.players ? ' / ' + rep.players + '人' : ''}` +
+    h += `<div class="rep-meta">${esc(rep.tournament)}${rep.date ? ' (' + esc(rep.date) + ')' : ''} ` +
+      `${rep.placing != null ? t('rank')(rep.placing) : ''}${rep.players ? ' / ' + t('players')(rep.players) : ''}` +
       `${rep.player ? ' ・ ' + esc(rep.player) : ''}` +
-      `${rep.wins != null ? ` ・ ${rep.wins}勝${rep.losses}敗${rep.ties ? rep.ties + '分' : ''}` : ''}</div>`;
+      `${rep.wins != null ? ' ・ ' + t('record')(rep.wins, rep.losses, rep.ties || 0) : ''}</div>`;
   }
   h += '<div class="card-grid">';
   for (const id of build.order) {
     const { card, count } = build.cards.get(id);
     h += `<div class="grid-card ${count === 0 ? 'zero' : ''}">${cardImgHtml(card, '', true)}
-      <div class="cname">${esc(card.nameJp || card.nameEn)}</div>
+      <div class="cname">${esc(cardName(card))}</div>
       ${adoptLine(card)}${stepperHtml(deck, card)}</div>`;
   }
   h += '</div>';
@@ -647,16 +780,16 @@ function buildBarHtml(deck, build) {
   const cls = total === 20 ? 'full' : total > 20 ? 'over' : '';
   const canQr = total === 20 && build.energy.size >= 1 && build.energy.size <= 3;
   let h = `<div class="build-bar"><div class="row1">
-    <div class="build-total"><span class="${total > 20 ? 'over' : ''}">${total}</span> / 20枚</div>
+    <div class="build-total"><span class="${total > 20 ? 'over' : ''}">${total}</span> / ${esc(t('cardsCount')(20))}</div>
     <div class="progress"><i class="${cls}" style="width:${pct}%"></i></div>
-  </div><div class="energy-pick" role="group" aria-label="エネルギー選択（1〜3種）">`;
+  </div><div class="energy-pick" role="group" aria-label="${esc(t('energyPick'))}">`;
   for (const e of ENERGY) {
     h += `<button class="${build.energy.has(e.jp) ? 'on' : ''}" data-action="energy" data-jp="${e.jp}" aria-pressed="${build.energy.has(e.jp)}">
-      <img src="assets/energy-${e.file}.png" alt="">${e.jp}</button>`;
+      <img src="assets/energy-${e.file}.png" alt="">${esc(isEn() ? e.en : e.jp)}</button>`;
   }
   h += `</div><div class="build-actions">
-    <button class="btn" data-action="reset-build">戻す</button>
-    <button class="btn primary" data-action="make-qr" ${canQr ? '' : 'disabled'}>QRコード生成</button>
+    <button class="btn" data-action="reset-build">${esc(t('reset'))}</button>
+    <button class="btn primary" data-action="make-qr" ${canQr ? '' : 'disabled'}>${esc(t('makeQr'))}</button>
   </div><div id="qr-area"></div></div>`;
   return h;
 }
@@ -667,9 +800,9 @@ function candRowHtml(deck, card, sub) {
   const cap = 2 - sameNameCount(build, card, cardId(card));
   const canPlus = count < 2 && count < cap;
   return `<div class="cand-row">${cardImgHtml(card, '', true)}
-    <div class="cinfo"><div class="cname">${esc(card.nameJp || card.nameEn)}</div>
-    <div class="csub">${sub}${count ? ` ・ 構築内 ${count}枚` : ''}</div></div>
-    <button class="add-btn" data-action="step" data-delta="1" data-card="${esc(cardId(card))}" ${canPlus ? '' : 'disabled'} aria-label="追加">+</button>
+    <div class="cinfo"><div class="cname">${esc(cardName(card))}</div>
+    <div class="csub">${sub}${count ? ' ・ ' + t('inBuild')(count) : ''}</div></div>
+    <button class="add-btn" data-action="step" data-delta="1" data-card="${esc(cardId(card))}" ${canPlus ? '' : 'disabled'} aria-label="${esc(t('add'))}">+</button>
   </div>`;
 }
 function candidatesHtml(deck, build) {
@@ -677,35 +810,35 @@ function candidatesHtml(deck, build) {
   const grow = (deck.rep?.cards || []).filter(c => c.count === 1 && c.avg != null && c.avg >= 1.5);
   const others = [...(deck.others || []), ...grow].sort((a, b) => (b.adoptPct ?? 0) - (a.adoptPct ?? 0));
   if (others.length) {
-    h += '<div class="section"><h2>入れ替え候補</h2>';
+    h += `<div class="section"><h2>${esc(t('candidates'))}</h2>`;
     for (const c of others) {
       registerCard(c);
-      const sub = [c.adoptPct != null ? '採用 ' + pct1(c.adoptPct) : '', c.avg != null ? '平均 ' + (Math.round(c.avg * 10) / 10) + '枚' : ''].filter(Boolean).join(' ・ ');
+      const sub = [c.adoptPct != null ? t('adopt') + ' ' + pct1(c.adoptPct) : '', c.avg != null ? t('avg') + ' ' + (Math.round(c.avg * 10) / 10) + (isEn() ? '' : '枚') : ''].filter(Boolean).join(' ・ ');
       h += candRowHtml(deck, c, sub);
     }
     h += '</div>';
   }
   const cut = [...(deck.cut || [])].filter(c => (c.adoptPct ?? 0) <= 90 || (c.avg != null && c.count != null && c.avg <= c.count - 0.5)).sort((a, b) => (a.adoptPct ?? 0) - (b.adoptPct ?? 0));
   if (cut.length) {
-    h += '<div class="section"><h2>抜く候補</h2>';
+    h += `<div class="section"><h2>${esc(t('cutCandidates'))}</h2>`;
     for (const c of cut) {
       registerCard(c);
-      const sub = [c.adoptPct != null ? '採用 ' + pct1(c.adoptPct) : '', c.avg != null ? '平均 ' + (Math.round(c.avg * 10) / 10) + '枚' : ''].filter(Boolean).join(' ・ ');
+      const sub = [c.adoptPct != null ? t('adopt') + ' ' + pct1(c.adoptPct) : '', c.avg != null ? t('avg') + ' ' + (Math.round(c.avg * 10) / 10) + (isEn() ? '' : '枚') : ''].filter(Boolean).join(' ・ ');
       // 抜く候補は構築内なら − で減らせる
       const entry = build.cards.get(cardId(c));
       const count = entry ? entry.count : 0;
       h += `<div class="cand-row">${cardImgHtml(c, '', true)}
-        <div class="cinfo"><div class="cname">${esc(c.nameJp || c.nameEn)}</div>
-        <div class="csub">${sub}${count ? ` ・ 構築内 ${count}枚` : ''}</div></div>
-        <button class="add-btn" data-action="step" data-delta="-1" data-card="${esc(cardId(c))}" ${count > 0 ? '' : 'disabled'} aria-label="減らす">−</button>
+        <div class="cinfo"><div class="cname">${esc(cardName(c))}</div>
+        <div class="csub">${sub}${count ? ' ・ ' + t('inBuild')(count) : ''}</div></div>
+        <button class="add-btn" data-action="step" data-delta="-1" data-card="${esc(cardId(c))}" ${count > 0 ? '' : 'disabled'} aria-label="${esc(t('decrease'))}">−</button>
       </div>`;
     }
     h += '</div>';
   }
-  h += `<div class="section"><h2>その他のカード</h2>
+  h += `<div class="section"><h2>${esc(t('otherCards'))}</h2>
     <div class="cand-search"><div class="search-box">
-      <input id="cand-search" type="search" placeholder="カード名で検索（ひらがな可）" value="${esc(S.candQuery)}" autocomplete="off">
-      ${S.candQuery ? '<button class="search-clear" data-action="clear-cand" aria-label="検索をクリア">×</button>' : ''}
+      <input id="cand-search" type="search" placeholder="${esc(t('cardSearchPh'))}" value="${esc(S.candQuery)}" autocomplete="off">
+      ${S.candQuery ? `<button class="search-clear" data-action="clear-cand" aria-label="${esc(t('clearSearch'))}">×</button>` : ''}
     </div></div>
     <div id="cand-results"></div></div>`;
   return h;
@@ -718,16 +851,16 @@ function renderCandResults() {
   const q = normalizeSearch(S.candQuery);
   if (!q) { el.innerHTML = ''; return; }
   if (!S.catalog) {
-    el.innerHTML = '<div class="note">カード一覧を読み込み中…</div>';
+    el.innerHTML = `<div class="note">${esc(t('loadingCards'))}</div>`;
     loadCatalog();
     return;
   }
   const hits = S.catalog.filter(c =>
     normalizeSearch(c.nameJp).includes(q) || normalizeSearch(c.nameEn).includes(q)).slice(0, 30);
-  if (!hits.length) { el.innerHTML = '<div class="note">該当するカードがありません</div>'; return; }
+  if (!hits.length) { el.innerHTML = `<div class="note">${esc(t('noCards'))}</div>`; return; }
   el.innerHTML = hits.map(c => {
     registerCard(c);
-    const sub = [c.set && c.number != null ? esc(c.set) + '-' + esc(c.number) : '', c.kind === 'trainer' ? 'トレーナー' : 'ポケモン'].filter(Boolean).join(' ・ ');
+    const sub = [c.set && c.number != null ? esc(c.set) + '-' + esc(c.number) : '', c.kind === 'trainer' ? t('trainer') : t('pokemon')].filter(Boolean).join(' ・ ');
     return candRowHtml(deck, c, sub);
   }).join('');
 }
@@ -746,24 +879,24 @@ function matchupHtml(deck) {
   else rows.sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1));
   let h = `<div class="match-head">
     <div class="seg">
-      <button data-action="match-sort" data-key="games" class="${S.matchSort === 'games' ? 'active' : ''}">試合数順</button>
-      <button data-action="match-sort" data-key="win" class="${S.matchSort === 'win' ? 'active' : ''}">勝率順</button>
+      <button data-action="match-sort" data-key="games" class="${S.matchSort === 'games' ? 'active' : ''}">${esc(t('byGames'))}</button>
+      <button data-action="match-sort" data-key="win" class="${S.matchSort === 'win' ? 'active' : ''}">${esc(t('byWin'))}</button>
     </div>
-    <div class="match-summary">有利 <span class="fav">${fav}件</span> ・ 不利 <span class="unfav">${unfav}件</span></div>
+    <div class="match-summary">${esc(t('favored'))} <span class="fav">${esc(t('matchCount')(fav))}</span> ・ ${esc(t('unfavored'))} <span class="unfav">${esc(t('matchCount')(unfav))}</span></div>
   </div>`;
-  if (!rows.length) h += '<div class="empty-msg">対戦データがありません</div>';
+  if (!rows.length) h += `<div class="empty-msg">${esc(t('noMatchData'))}</div>`;
   for (const { opp, m, rate, games } of rows) {
     h += `<button class="deck-row" data-action="open-deck" data-key="${esc(opp.key)}">
       ${faceHtml(opp, true)}
       ${energyColHtml(opp)}
       <div class="deck-main">
-        <div class="deck-name">${esc(opp.nameJp || opp.nameEn)}</div>
-        <div class="deck-sub"><span>使用率 <b>${pct1(opp.sharePct)}</b></span><span>${games}戦</span></div>
+        <div class="deck-name">${esc(deckName(opp))}</div>
+        <div class="deck-sub"><span>${esc(t('share'))} <b>${pct1(opp.sharePct)}</b></span><span>${esc(t('games')(games))}</span></div>
       </div>
       <div class="win-cell">
-        <div class="win-head">${games < 10 ? '<span class="badge-ref">参考値</span>' : ''}<span class="win-pct">${pct1(rate)}</span></div>
+        <div class="win-head">${games < 10 ? `<span class="badge-ref">${esc(t('ref'))}</span>` : ''}<span class="win-pct">${pct1(rate)}</span></div>
         ${winBarHtml(rate ?? 0)}
-        <div class="win-record">${m.w}勝 ${m.l}敗 ${m.d}分</div>
+        <div class="win-record">${esc(t('record')(m.w, m.l, m.d))}</div>
       </div>
     </button>`;
   }
@@ -779,10 +912,10 @@ function renderZoom() {
   el.hidden = false;
   el.innerHTML = `<div class="zoom-box">
     ${cardImgHtml(card, '', false)}
-    <div class="zoom-name">${esc(card.nameJp || card.nameEn)}</div>
-    <div class="zoom-sub">${esc(card.nameEn || '')}${card.set && card.number != null ? ' ・ ' + esc(card.set) + '-' + esc(card.number) : ''}${card.adoptPct != null ? ' ・ 採用 ' + pct1(card.adoptPct) : ''}</div>
+    <div class="zoom-name">${esc(cardName(card))}</div>
+    <div class="zoom-sub">${esc(isEn() ? (card.nameJp || '') : (card.nameEn || ''))}${card.set && card.number != null ? ' ・ ' + esc(card.set) + '-' + esc(card.number) : ''}${card.adoptPct != null ? ' ・ ' + t('adopt') + ' ' + pct1(card.adoptPct) : ''}</div>
     ${deck ? stepperHtml(deck, card) : ''}
-    <br><button class="zoom-close" data-action="close-zoom">閉じる</button>
+    <br><button class="zoom-close" data-action="close-zoom">${esc(t('close'))}</button>
   </div>`;
 }
 
@@ -792,6 +925,7 @@ function closeZoom() {
 }
 /* ---------------- render / events ---------------- */
 function render() {
+  applyLang();
   $('#topbar').innerHTML = headerHtml();
   const main = $('#main');
   if (S.loading) {
@@ -855,6 +989,11 @@ document.addEventListener('click', e => {
   switch (action) {
     case 'env': if (actEl.dataset.key && actEl.dataset.key !== S.envKey) selectEnv(actEl.dataset.key); break;
     case 'refresh': refreshData(); break;
+    case 'lang':
+      S.lang = isEn() ? 'ja' : 'en';
+      try { localStorage.setItem('lang', S.lang); } catch (e) {}
+      applyLang(); render(); renderZoom(); updateSearchCount();
+      break;
     case 'tab':
       if (S.tab === actEl.dataset.key && S.view === 'ranking') break;
       S.tab = actEl.dataset.key; S.view = 'ranking'; S.deckKey = null; S.detailStack = []; S.zoom = null;
@@ -925,7 +1064,7 @@ document.addEventListener('input', e => {
     if (S.query && !hasClear) {
       const b = document.createElement('button');
       b.className = 'search-clear'; b.dataset.action = 'clear-query';
-      b.setAttribute('aria-label', '検索をクリア'); b.textContent = '×';
+      b.setAttribute('aria-label', t('clearSearch')); b.textContent = '×';
       box.appendChild(b);
     } else if (!S.query && hasClear) hasClear.remove();
   }
@@ -937,7 +1076,7 @@ document.addEventListener('input', e => {
     if (S.candQuery && !hasClear) {
       const b = document.createElement('button');
       b.className = 'search-clear'; b.dataset.action = 'clear-cand';
-      b.setAttribute('aria-label', '検索をクリア'); b.textContent = '×';
+      b.setAttribute('aria-label', t('clearSearch')); b.textContent = '×';
       box.appendChild(b);
     } else if (!S.candQuery && hasClear) hasClear.remove();
     renderCandResults();
@@ -966,7 +1105,7 @@ function buildQrPayload(build) {
   const trainers = [], pokemons = [];
   for (const { card, count } of build.cards.values()) {
     if (!count) continue;
-    if (card.qrNr == null) return { error: `「${card.nameJp || card.nameEn}」のQR用番号が未登録のため生成できません` };
+    if (card.qrNr == null) return { error: t('qrError')(cardName(card)) };
     const list = card.kind === 'trainer' ? trainers : pokemons;
     for (let i = 0; i < count; i++) list.push(card.qrNr);
   }
@@ -1010,8 +1149,8 @@ function makeQr(deck) {
   box.appendChild(canvas);
   const actions = document.createElement('div');
   actions.className = 'build-actions';
-  actions.innerHTML = '<button class="btn" data-action="close-qr">閉じる</button>' +
-    '<button class="btn primary" data-action="save-qr">PNG保存</button>';
+  actions.innerHTML = `<button class="btn" data-action="close-qr">${esc(t('close'))}</button>` +
+    `<button class="btn primary" data-action="save-qr">${esc(t('savePng'))}</button>`;
   box.appendChild(actions);
   box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
@@ -1256,5 +1395,5 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   }
 }
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { qrEncode, buildQrPayload, normalizeSearch };
+  module.exports = { qrEncode, buildQrPayload, normalizeSearch, deckName, cardName, STR, ENV_EN };
 }

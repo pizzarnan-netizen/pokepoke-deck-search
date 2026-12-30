@@ -316,3 +316,20 @@ button{-webkit-tap-highlight-color:transparent}
 .prize-row .win-cell{width:84px}
 .prize-row .deck-name{white-space:normal;line-height:1.25;font-size:14px}
 .prize-row .deck-sub span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+
+/* ---------- title row / language toggle ---------- */
+.title-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 2px 8px}
+.app-title{font-size:16px;font-weight:800;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lang-btn{
+  flex:none;display:flex;align-items:center;gap:4px;height:28px;padding:0 10px;
+  border:1px solid var(--border);border-radius:999px;background:var(--surface);
+  font-size:12px;font-weight:700;color:var(--muted);
+}
+.lang-btn .sep{opacity:.5;font-weight:400}
+.lang-btn .on{color:var(--accent)}
+.lang-btn:active{background:var(--surface2)}
+html[lang="en"] .env-btn{font-size:12px}
+html[lang="en"] .tab{font-size:12px}
+html[lang="en"] .stat-box .lab{font-size:10px}
+html[lang="en"] .energy-pick button{font-size:9px}
+html[lang="en"] .badge-ref{font-size:9px}
