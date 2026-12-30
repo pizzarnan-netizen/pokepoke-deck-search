@@ -557,7 +557,7 @@ function candidatesHtml(deck, build) {
     }
     h += '</div>';
   }
-  const cut = [...(deck.cut || [])].filter(c => (c.adoptPct ?? 0) <= 90 || (c.avg != null && c.count != null && c.avg < c.count - 0.5)).sort((a, b) => (a.adoptPct ?? 0) - (b.adoptPct ?? 0));
+  const cut = [...(deck.cut || [])].filter(c => (c.adoptPct ?? 0) <= 90 || (c.avg != null && c.count != null && c.avg <= c.count - 0.5)).sort((a, b) => (a.adoptPct ?? 0) - (b.adoptPct ?? 0));
   if (cut.length) {
     h += '<div class="section"><h2>抜く候補</h2>';
     for (const c of cut) {

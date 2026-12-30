@@ -651,7 +651,7 @@ function buildDeckStats(ctx, g, totalPlayers) {
     .map((s) => cardObj(s.nameEn));
   const cut = repEntry.cards
     .map((c) => cardObj(c.name, { count: c.count, printing: { set: c.set, number: c.number } }))
-    .filter((c) => (stats.get(c.nameEn)?.adoptRatio ?? 0) <= CUT_ADOPT_RATIO || (c.avg != null && c.count != null && c.avg < c.count - 0.5));
+    .filter((c) => (stats.get(c.nameEn)?.adoptRatio ?? 0) <= CUT_ADOPT_RATIO || (c.avg != null && c.count != null && c.avg <= c.count - 0.5));
 
   // face: メイン＋相方＋核カード
   // メイン/相方は、最も多い表記のデッキ名の構成ポケモン順を基本とし、
