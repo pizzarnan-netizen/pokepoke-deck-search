@@ -20,7 +20,7 @@ const STR = {
   ja: {
     title: 'ポケポケデッキ検索', refresh: '更新', pastEnv: '過去の環境', currentEnv: '現在の環境',
     last7: '直近7日', notGenerated: '（未生成）', tournaments: n => n + '大会', players: n => n + '人',
-    updated: '更新', limitlessResults: 'Limitless大会結果', top4: 'ベスト4', entries: n => n + '件',
+    updated: '更新', refreshedMsg: '最新データに更新しました', limitlessResults: 'Limitless大会結果', top4: 'ベスト4', entries: n => n + '件',
     tabShare: '使用率順', tabWin: '勝率順', tabExp: '期待勝率順', tabMatrix: 'マトリクス', tabPrizes: '最新入賞',
     deckSearchPh: 'デッキ名で検索（ひらがな可）', clearSearch: '検索をクリア',
     share: '使用率', winRate: '勝率', expWin: '環境期待勝率', expected: '期待', ref: '参考値',
@@ -90,7 +90,7 @@ const STR = {
   en: {
     title: 'Poké Pocket Deck Search', refresh: 'Refresh', pastEnv: 'Past formats', currentEnv: 'Current format',
     last7: 'Last 7 days', notGenerated: ' (not generated)', tournaments: n => n + ' tournaments', players: n => n + ' players',
-    updated: 'Updated', limitlessResults: 'Limitless tournament results', top4: 'Top 4', entries: n => n + ' entries',
+    updated: 'Updated', refreshedMsg: 'Updated to the latest data', limitlessResults: 'Limitless tournament results', top4: 'Top 4', entries: n => n + ' entries',
     tabShare: 'By usage', tabWin: 'By win rate', tabExp: 'By expected WR', tabMatrix: 'Matrix', tabPrizes: 'Latest Top 4',
     deckSearchPh: 'Search decks', clearSearch: 'Clear search',
     share: 'Usage', winRate: 'Win rate', expWin: 'Expected win rate', expected: 'Exp.', ref: 'Ref.',
@@ -463,8 +463,17 @@ async function selectEnv(envKey, force) {
   render();
 }
 async function refreshData() {
+  /* 引っ張って更新（ページ再読み込み）相当: 全キャッシュを捨てて最新を取り直す */
   S.loading = true; render();
   S.catalog = null;
+  S.snapshots.clear();
+  S.prizes = null;
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) await reg.update();
+    }
+  } catch (e) {}
   await loadIndex(true);
   await loadPrizes(true);
   if (S.envKey) {
@@ -472,6 +481,7 @@ async function refreshData() {
     S.snap = (snap && snap !== 'unavailable') ? snap : null;
   }
   S.refreshedAt = new Date().toISOString(); try { localStorage.setItem('refreshedAt', S.refreshedAt); } catch (e) {}
+  S.myFlash = t('refreshedMsg') + '（' + t('updated') + ' ' + fmtDateTime(S.refreshedAt) + '）';
   S.loading = false; render();
 }
 async function loadPrizes(force) {
@@ -1224,7 +1234,7 @@ function mypageHtml() {
     `<button class="btn" data-action="my-qr-register">${esc(t('qrRegister'))}</button></div></div>`;
   h += `<div class="section"><h2>${esc(t('settings'))}</h2><div class="my-card">
     <div class="setting-row"><span>${esc(t('language'))}</span>${langBtnHtml()}</div>
-    <div class="setting-row"><span>${esc(t('refresh'))}</span>
+    <div class="setting-row"><span>${esc(t('refresh'))}<br><small class="setting-sub">${esc(t('updated'))} ${esc(fmtDateTime(S.refreshedAt || S.snap?.fetchedAt))}</small></span>
       <button class="btn setting-btn" data-action="refresh">${esc(t('refresh'))}</button></div>
     <div class="note export-note">${esc(t('exportImportNote'))}</div>
     <div class="build-actions">
