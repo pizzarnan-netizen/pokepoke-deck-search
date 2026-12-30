@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T04:23:46.798Z",
+  "generatedAt": "2026-12-30T04:49:41.473Z",
   "environments": [
     {
       "key": "last7",
@@ -11,7 +11,7 @@
       "available": true,
       "tournaments": 27,
       "players": 2127,
-      "fetchedAt": "2026-12-30T03:58:43.930Z"
+      "fetchedAt": "2026-12-30T04:29:39.026Z"
     },
     {
       "key": "c2",
@@ -23,7 +23,7 @@
       "available": true,
       "tournaments": 43,
       "players": 3465,
-      "fetchedAt": "2026-12-30T03:53:43.563Z"
+      "fetchedAt": "2026-12-30T04:24:38.548Z"
     },
     {
       "key": "c1",
@@ -188,10 +188,10 @@
       "startDate": "2025-08-28",
       "endDate": "2025-09-29",
       "current": false,
-      "available": false,
-      "tournaments": 0,
-      "players": 0,
-      "fetchedAt": null
+      "available": true,
+      "tournaments": 98,
+      "players": 9461,
+      "fetchedAt": "2026-12-30T04:39:40.239Z"
     },
     {
       "key": "a4",
@@ -200,10 +200,10 @@
       "startDate": "2025-07-30",
       "endDate": "2025-08-27",
       "current": false,
-      "available": false,
-      "tournaments": 0,
-      "players": 0,
-      "fetchedAt": null
+      "available": true,
+      "tournaments": 78,
+      "players": 10031,
+      "fetchedAt": "2026-12-30T04:49:41.264Z"
     },
     {
       "key": "a3b",
