@@ -367,3 +367,20 @@ label.btn{cursor:pointer}
 .hist-date{flex:none;color:var(--muted);font-size:11px}
 .hist-del{flex:none;color:var(--muted);font-size:18px;padding:2px 8px}
 .note{color:var(--muted);font-size:13px;padding:4px 2px}
+
+/* ---------- お気に入り（☆） ---------- */
+.deck-row-wrap{display:flex;align-items:stretch;border-bottom:1px solid var(--border)}
+.deck-row-wrap .deck-row{flex:1;min-width:0;border-bottom:none;padding-left:2px}
+.rank-col{flex:none;width:30px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 0}
+.rank-col .rank{flex:none}
+.fav-btn{
+  flex:none;width:30px;height:34px;border-radius:8px;color:var(--muted);
+  display:flex;align-items:center;justify-content:center;
+  transition:transform .08s ease,color .12s ease;
+}
+.fav-btn svg{width:21px;height:21px}
+.fav-btn.on{color:var(--accent)}
+.fav-btn:active{transform:scale(.88)}
+.fav-btn.fav-detail{width:auto;height:auto;flex-direction:column;gap:1px;padding:6px 4px;font-size:10px;font-weight:700}
+.fav-btn.fav-detail svg{width:26px;height:26px}
+.my-card .export-note{margin:6px 0 2px;padding:0;line-height:1.6}

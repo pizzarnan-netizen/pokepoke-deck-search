@@ -52,7 +52,7 @@ const STR = {
     qrError: name => `「${name}」のQR用番号が未登録のため生成できません`,
     mypage: 'マイページ', profile: 'プロフィール', overallWin: '総合勝率',
     myDecks: '自分のデッキ', newDeck: '＋ 新規登録', noMyDecks: 'まだデッキがありません',
-    noMyDecksSub: '新規登録、または構築画面から保存できます。',
+    noMyDecksSub: 'ランキングの☆、新規登録、または構築画面から保存できます。',
     recordMatch: '戦績を記録', win: '勝ち', lose: '負け', draw: '引き分け',
     opponent: '相手デッキ', oppSearchPh: '相手デッキを検索', other: 'その他',
     oppMemoPh: '相手デッキ名（メモ）', recorded: '記録しました',
@@ -67,6 +67,11 @@ const STR = {
     decksCount: n => 'デッキ ' + n + '件', matchesCount: n => n + '戦',
     editDeck: 'デッキ編集', newDeckTitle: '新規デッキ登録', vs: 'vs',
     savedDeck: '保存しました', total: '合計', cardsInDeck: '構築',
+    fav: 'お気に入り', favOn: '登録済み',
+    favAdd: name => `「${name}」をお気に入りに登録`,
+    favRemove: name => `「${name}」のお気に入りを解除`,
+    confirmFavRemove: (name, n) => `「${name}」には戦績が${n}件あります。お気に入りを解除すると、デッキと戦績が削除されます。よろしいですか？`,
+    exportImportNote: 'デッキと戦績はこの端末内に保存されています。機種変更やブラウザ変更の前にエクスポートし、新しい端末でインポートすると引き継げます。',
   },
   en: {
     title: 'Poké Pocket Deck Search', refresh: 'Refresh', pastEnv: 'Past formats', currentEnv: 'Current format',
@@ -103,7 +108,7 @@ const STR = {
     qrError: name => `Cannot generate QR: no QR number registered for "${name}"`,
     mypage: 'My Page', profile: 'Profile', overallWin: 'Overall win rate',
     myDecks: 'My decks', newDeck: '+ New deck', noMyDecks: 'No decks yet',
-    noMyDecksSub: 'Create one, or save from a build screen.',
+    noMyDecksSub: 'Tap ☆ in the ranking, create one, or save from a build screen.',
     recordMatch: 'Record a match', win: 'Win', lose: 'Loss', draw: 'Draw',
     opponent: 'Opponent deck', oppSearchPh: 'Search opponent deck', other: 'Other',
     oppMemoPh: 'Opponent deck name (memo)', recorded: 'Recorded',
@@ -118,6 +123,11 @@ const STR = {
     decksCount: n => n + ' decks', matchesCount: n => n + ' games',
     editDeck: 'Edit deck', newDeckTitle: 'New deck', vs: 'vs',
     savedDeck: 'Saved', total: 'Total', cardsInDeck: 'Build',
+    fav: 'Favorite', favOn: 'Saved',
+    favAdd: name => `Add "${name}" to favorites`,
+    favRemove: name => `Remove "${name}" from favorites`,
+    confirmFavRemove: (name, n) => `"${name}" has ${n} match record${n === 1 ? '' : 's'}. Removing it from favorites will delete the deck and its records. Continue?`,
+    exportImportNote: 'Your decks and records are stored on this device. Export before changing devices or browsers, then import on the new device to carry them over.',
   },
 };
 /* 環境（拡張）名の英語表記。コードも併記するので未訳でも識別できる */
@@ -532,7 +542,7 @@ function detailHeaderHtml() {
   let h = '<div class="detail-head">' + faceHtml(deck, true) +
     '<div class="deck-main"><div class="deck-name">' + esc(deckName(deck)) + '</div>' +
     '<div class="energy-row">' + (deck.energy || []).filter(jp => energyByJp[jp]).map(jp =>
-      `<img src="assets/energy-${energyByJp[jp].file}.png" alt="${esc(t('energyAlt')(energyName(jp)))}">`).join('') + '</div></div></div>';
+      `<img src="assets/energy-${energyByJp[jp].file}.png" alt="${esc(t('energyAlt')(energyName(jp)))}">`).join('') + '</div></div>' + favBtnHtml(deck, 'fav-detail') + '</div>';
   const refBadge = games < 30 || (deck.count || 0) < 20 ? `<span class="badge-ref">${esc(t('ref'))}</span>` : '';
   h += '<div class="stat-trio">' +
     `<div class="stat-box"><div class="lab">${esc(t('share'))}</div><div class="val">${pct1(deck.sharePct)}</div><div class="rk">${esc(t('rank')(shareRank))}</div></div>` +
@@ -572,8 +582,9 @@ function rankingHtml() {
     const barHtml = S.tab === 'share'
       ? `<div class="win-bar"><i style="width:${Math.min(100, (deck.sharePct || 0) / maxShare * 100)}%"></i></div>`
       : winBarHtml(mainPct ?? 0);
-    return `<button class="deck-row" data-action="open-deck" data-key="${esc(deck.key)}">
-      <div class="rank ${rank <= 3 ? 'top' : ''}">${rank}</div>
+    return `<div class="deck-row-wrap">
+      <div class="rank-col"><div class="rank ${rank <= 3 ? 'top' : ''}">${rank}</div>${favBtnHtml(deck)}</div>
+      <button class="deck-row" data-action="open-deck" data-key="${esc(deck.key)}">
       ${faceHtml(deck, false)}
       ${energyColHtml(deck)}
       <div class="deck-main">
@@ -589,7 +600,7 @@ function rankingHtml() {
         ${barHtml}
         <div class="win-record">${esc(t('record')(num(deck.mw), num(deck.ml), num(deck.md)))}</div>
       </div>
-    </button>`;
+      </button></div>`;
   }).join('');
 }
 function updateSearchCount() {
@@ -987,6 +998,46 @@ function slimCard(c, count) {
   };
 }
 function myDeckById(id) { return MY.decks.find(d => d.id === id) || null; }
+/* お気に入り: ランキング／詳細の☆で代表構築をマイデッキに登録・解除。
+   sourceKey（デッキタイプkey）で紐付けるので、環境が変わっても同じデッキは1件にまとまる。 */
+function favDeckOf(deckKey) { return MY.decks.find(d => d.sourceKey && d.sourceKey === deckKey) || null; }
+function favBtnHtml(deck, cls) {
+  const on = !!favDeckOf(deck.key);
+  const label = on ? t('favRemove')(deckName(deck)) : t('favAdd')(deckName(deck));
+  const star = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
+  return `<button class="fav-btn ${cls || ''} ${on ? 'on' : ''}" data-action="fav-toggle" data-key="${esc(deck.key)}" aria-pressed="${on}" aria-label="${esc(label)}" title="${esc(label)}">${star}${cls === 'fav-detail' ? `<span>${esc(on ? t('favOn') : t('fav'))}</span>` : ''}</button>`;
+}
+function toggleFav(deck) {
+  const existing = favDeckOf(deck.key);
+  if (existing) {
+    const n = MY.matches.filter(m => m.deckId === existing.id).length;
+    if (n && !confirm(t('confirmFavRemove')(existing.name, n))) return false;
+    MY.decks = MY.decks.filter(d => d.id !== existing.id);
+    MY.matches = MY.matches.filter(m => m.deckId !== existing.id);
+    if (S.recordDeckId === existing.id) S.recordDeckId = MY.decks[0] ? MY.decks[0].id : null;
+    if (S.myDeckId === existing.id) S.myDeckId = null;
+  } else {
+    const cards = (deck.rep?.cards || []).map(c => slimCard(c, c.count));
+    if (!cards.length) return false;
+    const now = new Date().toISOString();
+    const d = {
+      id: uid(), name: deckName(deck), cards,
+      energy: [...(deck.energy || [])].filter(jp => energyByJp[jp]),
+      sourceKey: deck.key, sourceEnv: S.envKey,
+      createdAt: now, updatedAt: now,
+    };
+    MY.decks.push(d);
+    if (!myDeckById(S.recordDeckId)) S.recordDeckId = d.id;
+  }
+  saveMy();
+  return true;
+}
+function refreshFavButtons(deck) {
+  document.querySelectorAll('[data-action="fav-toggle"]').forEach(el => {
+    if (el.dataset.key !== deck.key) return;
+    el.outerHTML = favBtnHtml(deck, el.classList.contains('fav-detail') ? 'fav-detail' : '');
+  });
+}
 function myStats(deckId) {
   const st = { w: 0, l: 0, d: 0 };
   for (const m of MY.matches) {
@@ -1104,6 +1155,7 @@ function mypageHtml() {
     <div class="setting-row"><span>${esc(t('language'))}</span>${langBtnHtml()}</div>
     <div class="setting-row"><span>${esc(t('refresh'))}</span>
       <button class="btn setting-btn" data-action="refresh">${esc(t('refresh'))}</button></div>
+    <div class="note export-note">${esc(t('exportImportNote'))}</div>
     <div class="build-actions">
       <button class="btn" data-action="my-export">${esc(t('exportData'))}</button>
       <label class="btn" for="my-import-file">${esc(t('importData'))}</label>
@@ -1190,7 +1242,7 @@ function startMyEdit(src) {
     cards.get(id).count += c.count || 1;
   }
   S.myEdit = {
-    id: src.id || null, name: src.name || '',
+    id: src.id || null, name: src.name || '', sourceKey: src.sourceKey || null,
     cards, order,
     energy: new Set((src.energy || []).filter(jp => energyByJp[jp])),
     query: '',
@@ -1314,9 +1366,11 @@ function saveMyEdit() {
   if (S.myEdit.id && myDeckById(S.myEdit.id)) {
     const d = myDeckById(S.myEdit.id);
     d.name = name; d.cards = cards; d.energy = [...S.myEdit.energy]; d.updatedAt = now;
+    if (S.myEdit.sourceKey) d.sourceKey = S.myEdit.sourceKey;
     S.myDeckId = d.id;
   } else {
-    const d = { id: uid(), name, cards, energy: [...S.myEdit.energy], createdAt: now, updatedAt: now };
+    const d = { id: uid(), name, cards, energy: [...S.myEdit.energy], createdAt: now, updatedAt: now,
+      ...(S.myEdit.sourceKey ? { sourceKey: S.myEdit.sourceKey } : {}) };
     MY.decks.push(d);
     S.myDeckId = d.id;
     S.recordDeckId = d.id;
@@ -1491,6 +1545,11 @@ document.addEventListener('click', e => {
     }
     case 'clear-query': S.query = ''; render(); break;
     case 'open-deck': openDeck(actEl.dataset.key); break;
+    case 'fav-toggle': {
+      const d = S.snap?._byKey.get(actEl.dataset.key);
+      if (d && toggleFav(d)) refreshFavButtons(d);
+      break;
+    }
     case 'back': goBack(); break;
     case 'detail-tab': if (S.detailTab !== actEl.dataset.key) { S.detailTab = actEl.dataset.key; pushHistory(); render(); window.scrollTo(0, 0); } break;
     case 'match-sort': if (S.matchSort !== actEl.dataset.key) { S.matchSort = actEl.dataset.key; pushHistory(); renderDetailBody(); } break;
@@ -1555,7 +1614,12 @@ document.addEventListener('click', e => {
         const e = build.cards.get(id);
         if (e.count > 0) cards.push(slimCard(e.card, e.count));
       }
-      startMyEdit({ name: deckName(deck), cards, energy: [...build.energy] });
+      const existing = favDeckOf(deck.key);
+      startMyEdit({
+        id: existing ? existing.id : null,
+        name: existing ? existing.name : deckName(deck),
+        cards, energy: [...build.energy], sourceKey: deck.key,
+      });
       break;
     }
     case 'my-editor-save': saveMyEdit(); break;
