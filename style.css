@@ -6,12 +6,13 @@
   --safe-b:env(safe-area-inset-bottom,0px);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{color-scheme:dark}
+html{color-scheme:dark;overscroll-behavior-y:none}
 body{
   margin:0;background:var(--bg);color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
   font-size:15px;line-height:1.45;
   padding-bottom:calc(var(--safe-b) + 16px);
+  overscroll-behavior-y:none; /* 下に引っ張って更新を無効化（更新はマイページのボタン） */
 }
 button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;padding:0}
 input,select{font:inherit;color:var(--text)}
@@ -202,7 +203,7 @@ select.env-btn option{background:var(--surface);color:var(--text)}
   padding:8px 2px;font-size:13px;color:var(--muted);
 }
 .matrix-bar b{color:var(--text)}
-.matrix-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:10px}
+.matrix-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:10px;overscroll-behavior:contain}
 table.matrix{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed}
 .matrix th,.matrix td{padding:0;text-align:center}
 .matrix .corner{
@@ -273,7 +274,7 @@ table.matrix{border-collapse:separate;border-spacing:0;width:100%;table-layout:f
 .matrix-extra-btn .face .main{width:26px;height:36px}
 .matrix-extra-btn .face .sub{width:19px;height:27px}
 .matrix-extra-btn .chev{margin-left:auto;color:var(--muted)}
-.matrix-extra-list{max-height:46vh;overflow-y:auto;border:1px solid var(--border);border-radius:8px;margin:6px 2px 0;background:var(--surface)}
+.matrix-extra-list{max-height:46vh;overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--border);border-radius:8px;margin:6px 2px 0;background:var(--surface)}
 .matrix-extra-row{display:flex;align-items:center;gap:10px;width:100%;padding:6px 10px;background:none;border:none;border-bottom:1px solid var(--border);color:var(--text);font-size:14px;text-align:left}
 .matrix-extra-row.sel{background:var(--surface2)}
 .matrix-extra-row .face .main{width:30px;height:42px}
@@ -386,4 +387,7 @@ label.btn{cursor:pointer}
 .my-card .export-note{margin:6px 0 2px;padding:0;line-height:1.6}
 .my-badge{display:inline-block;background:var(--accent);color:var(--accent-text);font-size:9px;font-weight:800;border-radius:4px;padding:1px 4px;margin-left:5px;vertical-align:2px;white-space:nowrap}
 .matrix .my-badge{display:block;width:fit-content;margin:2px auto 0}
+.deck-name .my-badge{margin-left:0;margin-right:5px}
+.my-chip .my-badge{margin-left:0;margin-right:5px;vertical-align:1px}
+.my-chip.on .my-badge{background:var(--accent-text);color:var(--accent)}
 .matrix-extra-label{padding:8px 10px 4px;color:var(--muted);font-size:11px;font-weight:700}

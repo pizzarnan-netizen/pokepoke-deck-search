@@ -3,7 +3,7 @@
    - 静的ファイル: cache-first（更新時は CACHE_VERSION を上げる）
    - data/*.json: network-first（失敗時はキャッシュ）
    - カード画像（外部）: cache-first のランタイムキャッシュ */
-const CACHE_VERSION = 'v38';
+const CACHE_VERSION = 'v39';
 const STATIC_CACHE = 'pokepoke-static-' + CACHE_VERSION;
 const DATA_CACHE = 'pokepoke-data-' + CACHE_VERSION;
 const IMAGE_CACHE = 'pokepoke-images-' + CACHE_VERSION;

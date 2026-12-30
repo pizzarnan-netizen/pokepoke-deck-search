@@ -490,7 +490,7 @@ function headerHtml() {
   if (S.view === 'mypage' || S.view === 'mydeck' || S.view === 'myedit') {
     const label = S.view === 'mypage' ? t('mypage')
       : S.view === 'myedit' ? (S.myEdit && S.myEdit.id ? t('editDeck') : t('newDeckTitle'))
-      : ((MY.decks.find(d => d.id === S.myDeckId) || {}).name || t('mypage'));
+      : ('★ ' + ((MY.decks.find(d => d.id === S.myDeckId) || {}).name || t('mypage')));
     return titleRowHtml() + tabRowHtml([
       { key: '', label: t('back'), action: 'back', cls: 'back' },
       { key: 'mypage', label, action: 'my-open', active: true },
@@ -1134,7 +1134,7 @@ function recordSectionHtml(fixedDeckId) {
   let h = `<div class="section"><h2>${esc(t('recordMatch'))}</h2><div class="my-card">`;
   if (!fixedDeckId && MY.decks.length > 1) {
     h += '<div class="my-chips">' + MY.decks.map(d =>
-      `<button class="my-chip ${d.id === deckId ? 'on' : ''}" data-action="record-deck" data-key="${esc(d.id)}">${esc(d.name)}</button>`).join('') + '</div>';
+      `<button class="my-chip ${d.id === deckId ? 'on' : ''}" data-action="record-deck" data-key="${esc(d.id)}">${myBadgeHtml()}${esc(d.name)}</button>`).join('') + '</div>';
   }
   const selName = S.oppSel.key === '__other__' ? t('other')
     : (isEn() ? (S.oppSel.nameEn || S.oppSel.nameJp) : (S.oppSel.nameJp || S.oppSel.nameEn));
@@ -1186,7 +1186,7 @@ function mypageHtml() {
       const st = myStats(d.id);
       h += `<button class="deck-row" data-action="my-deck-open" data-key="${esc(d.id)}">
         ${myFaceHtml(d)}${energyColHtml(d)}
-        <div class="deck-main"><div class="deck-name">${esc(d.name)}</div>
+        <div class="deck-main"><div class="deck-name">${myBadgeHtml()}${esc(d.name)}</div>
         <div class="deck-sub"><span>${esc(t('matchesCount')(st.games))}</span></div></div>
         <div class="win-cell"><div class="win-head"><span class="win-pct">${st.rate == null ? '—' : pct1(st.rate)}</span></div>
         ${winBarHtml(st.rate ?? 0)}
@@ -1215,7 +1215,7 @@ function myDeckHtml() {
   const st = myStats(deck.id);
   let h = flashHtml();
   h += `<div class="detail-head" style="padding-top:12px">${myFaceHtml(deck)}
-    <div class="deck-main"><div class="deck-name">${esc(deck.name)}</div>
+    <div class="deck-main"><div class="deck-name">${myBadgeHtml()}${esc(deck.name)}</div>
     <div class="energy-row">${(deck.energy || []).filter(jp => energyByJp[jp]).map(jp =>
       `<img src="assets/energy-${energyByJp[jp].file}.png" alt="${esc(t('energyAlt')(energyName(jp)))}">`).join('')}</div></div></div>`;
   h += '<div class="stat-trio">' +
@@ -1548,6 +1548,23 @@ function onScroll() {
   const bar = $('#topbar');
   bar.classList.remove('shrunk');
 }
+/* 下に引っ張って更新の無効化。overscroll-behavior-y:none が主で、
+   未対応ブラウザ向けに、最上部で下方向へ引くタッチだけを止める。
+   通常スクロール・内部リスト・マトリクスの横スクロール・ピンチは邪魔しない。 */
+let ptrStartX = null, ptrStartY = null;
+document.addEventListener('touchstart', e => {
+  if (e.touches.length === 1) { ptrStartX = e.touches[0].clientX; ptrStartY = e.touches[0].clientY; }
+  else { ptrStartX = ptrStartY = null; }
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (ptrStartY == null || e.touches.length !== 1) return;
+  const dx = e.touches[0].clientX - ptrStartX;
+  const dy = e.touches[0].clientY - ptrStartY;
+  if (dy <= 0 || dy <= Math.abs(dx)) return; // 下方向が主でない操作は通す
+  const inner = e.target && e.target.closest ? e.target.closest('.matrix-extra-list') : null;
+  if (inner && inner.scrollTop > 0) return; // 内部リストを戻すスクロールは通す
+  if ((window.scrollY || document.documentElement.scrollTop || 0) <= 0) e.preventDefault();
+}, { passive: false });
 let scrollTick = false;
 window.addEventListener('scroll', () => {
   if (scrollTick) return;
