@@ -23,7 +23,7 @@ const STR = {
     updated: '更新', refreshedMsg: '最新データに更新しました', limitlessResults: 'Limitless大会結果', top4: 'ベスト4', entries: n => n + '件',
     tabShare: '使用率順', tabWin: '勝率順', tabExp: '期待勝率順', tabMatrix: 'マトリクス', tabPrizes: '最新入賞',
     deckSearchPh: 'デッキ名で検索（ひらがな可）', clearSearch: '検索をクリア',
-    share: '使用率', winRate: '勝率', expWin: '環境期待勝率', expected: '期待', ref: '参考値',
+    share: '使用率', winRate: '勝率', expWin: '環境期待勝率', expected: '期待', expWinShort: '期待勝率', ref: '参考値',
     rank: n => n + '位', back: '‹ 戻る',
     buildTab: '構築・入れ替え候補', matchTab: '相性表',
     noDecks: '該当するデッキがありません', tryOther: '検索条件を変えてみてください。',
@@ -145,7 +145,7 @@ const STR = {
     updated: 'Updated', refreshedMsg: 'Updated to the latest data', limitlessResults: 'Limitless tournament results', top4: 'Top 4', entries: n => n + ' entries',
     tabShare: 'By usage', tabWin: 'By win rate', tabExp: 'By expected WR', tabMatrix: 'Matrix', tabPrizes: 'Latest Top 4',
     deckSearchPh: 'Search decks', clearSearch: 'Clear search',
-    share: 'Usage', winRate: 'Win rate', expWin: 'Expected win rate', expected: 'Exp.', ref: 'Ref.',
+    share: 'Usage', winRate: 'Win rate', expWin: 'Expected win rate', expected: 'Exp.', expWinShort: 'Exp. WR', ref: 'Ref.',
     rank: n => '#' + n, back: '‹ Back',
     buildTab: 'Build & swaps', matchTab: 'Matchups',
     noDecks: 'No decks found', tryOther: 'Try a different search.',
@@ -336,7 +336,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
-const APP_VERSION = 'v67';
+const APP_VERSION = 'v68';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
@@ -922,8 +922,9 @@ function rankingHtml() {
       <div class="deck-main">
         <div class="deck-name">${esc(deckName(deck))}</div>
         <div class="deck-sub">
-          <span>${esc(t('share'))} <b>${pct1(deck.sharePct)}</b></span>
-          <span>${esc(t('expected'))} <b>${pct1(deck._exp)}</b></span>
+          ${S.tab !== 'share' ? `<span>${esc(t('share'))} <b>${pct1(deck.sharePct)}</b></span>` : ''}
+          ${S.tab !== 'win' ? `<span>${esc(t('winRate'))} <b>${pct1(deck.winPct)}</b></span>` : ''}
+          ${S.tab !== 'exp' ? `<span>${esc(t('expWinShort'))} <b>${pct1(deck._exp)}</b></span>` : ''}
           <span>${esc(t('players')(num(deck.count)))}</span>
         </div>
       </div>
