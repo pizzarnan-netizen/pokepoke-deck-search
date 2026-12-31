@@ -300,10 +300,10 @@ const ENV_EN = {
 };
 function initialTheme() {
   try {
-    if (document.documentElement.dataset.theme === 'light') return 'light';
-    if (localStorage.getItem('theme') === 'light') return 'light';
+    const saved = localStorage.getItem('theme');
+    if (saved === 'light' || saved === 'dark') return saved;
   } catch (e) {}
-  return 'dark';
+  return 'light'; // 新規利用者は白（light）で開始。保存済みの選択は維持する
 }
 function initialLang() {
   try {
