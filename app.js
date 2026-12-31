@@ -219,6 +219,17 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
+/* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
+const tabScrollPositions = new Map();
+function tabScrollKey(tab) { return (S.envKey || '') + '|' + (tab || S.tab); }
+function saveTabScroll() {
+  if (S.view !== 'ranking') return;
+  tabScrollPositions.set(tabScrollKey(), window.scrollY || document.documentElement.scrollTop || 0);
+}
+function restoreTabScroll() {
+  window.scrollTo(0, tabScrollPositions.get(tabScrollKey()) || 0);
+}
+
 /* ---------------- history (ブラウザ／スマホの戻る対応) ---------------- */
 let historyReady = false;
 let restoringHistory = false;
@@ -246,6 +257,7 @@ function replaceHistory() {
 }
 async function restoreHistory(st) {
   if (!st || st.app !== 'pokepoke-deck-search') return;
+  saveTabScroll();
   restoringHistory = true;
   const envChanged = st.envKey && st.envKey !== S.envKey;
   S.envKey = st.envKey || S.envKey;
@@ -274,7 +286,7 @@ async function restoreHistory(st) {
   restoringHistory = false;
   render();
   renderZoom();
-  window.scrollTo(0, 0);
+  if (S.view === 'ranking') restoreTabScroll(); else window.scrollTo(0, 0);
 }
 if (typeof window !== 'undefined' && window.addEventListener) {
   window.addEventListener('popstate', e => { restoreHistory(e.state); });
@@ -452,15 +464,16 @@ function prepareSnapshot(snap) {
   };
 }
 async function selectEnv(envKey, force) {
+  saveTabScroll();
   S.envKey = envKey;
   S.view = 'ranking'; S.deckKey = null; S.detailStack = []; S.matrixSel = null; S.zoom = null;
   pushHistory();
-  S.loading = true; render();
+  S.loading = true; render(); restoreTabScroll();
   const snap = await loadSnapshot(envKey, force);
   if (S.envKey !== envKey) return;
   S.snap = (snap && snap !== 'unavailable') ? snap : null;
   S.loading = false;
-  render();
+  render(); restoreTabScroll();
 }
 async function refreshData() {
   /* 引っ張って更新（ページ再読み込み）相当: 全キャッシュを捨てて最新を取り直す */
@@ -495,7 +508,7 @@ async function loadPrizes(force) {
     if (!S.prizes) S.prizesError = true;
   }
   S.prizesLoading = false;
-  if (S.tab === 'prizes' && S.view === 'ranking') render();
+  if (S.tab === 'prizes' && S.view === 'ranking') { render(); restoreTabScroll(); }
 }
 async function loadCatalog() {
   if (S.catalog || S.catalogLoading) return;
@@ -1506,6 +1519,7 @@ function myBuildOf(deck) {
   return { cards, order, energy: new Set(deck.energy || []) };
 }
 function openMypage() {
+  saveTabScroll();
   S.view = 'mypage'; S.zoom = null; S.myFlash = '';
   pushHistory();
   render(); window.scrollTo(0, 0);
@@ -1884,6 +1898,7 @@ function renderDetailBody() {
 }
 function openDeck(key) {
   if (!S.snap?._byKey.has(key)) return;
+  saveTabScroll();
   if (S.view === 'detail' && S.deckKey && S.deckKey !== key) S.detailStack.push(S.deckKey);
   S.view = 'detail'; S.deckKey = key; S.detailTab = 'build'; S.candQuery = ''; S.zoom = null;
   pushHistory();
@@ -1898,7 +1913,7 @@ function goBack() {
     render(); window.scrollTo(0, 0);
   } else {
     S.view = 'ranking'; S.deckKey = null;
-    render(); window.scrollTo(0, 0);
+    render(); restoreTabScroll();
   }
 }
 function onScroll() {
@@ -1922,6 +1937,60 @@ document.addEventListener('touchmove', e => {
   if (inner && inner.scrollTop > 0) return; // 内部リストを戻すスクロールは通す
   if ((window.scrollY || document.documentElement.scrollTop || 0) <= 0) e.preventDefault();
 }, { passive: false });
+
+/* ランキング画面の左右スワイプでタブ切り替え（左スワイプ=次のタブ、右スワイプ=前のタブ）。
+   横移動が十分大きく、縦移動より明確に大きい時だけ切り替えるので縦スクロールを邪魔しない。
+   検索欄・プルダウン・内部リスト・画面端（ブラウザの戻るジェスチャ）から始めた操作は対象外。
+   スワイプ直後のclickは止めて、デッキ行や星ボタンが誤って反応しないようにする。 */
+function switchRankTab(key) {
+  if (!RANK_TABS.some(tb => tb.key === key)) return false;
+  if (S.tab === key && S.view === 'ranking') return false;
+  saveTabScroll();
+  S.tab = key; S.view = 'ranking'; S.deckKey = null; S.detailStack = []; S.zoom = null;
+  pushHistory();
+  if (S.tab === 'prizes') loadPrizes();
+  render(); restoreTabScroll();
+  return true;
+}
+function swipeTabDelta(dx, dy, dt) {
+  if (dt > 1000) return 0;
+  if (Math.abs(dx) < 64) return 0;
+  if (Math.abs(dx) < Math.abs(dy) * 1.8) return 0;
+  return dx < 0 ? 1 : -1;
+}
+let swipeStart = null;
+let suppressClickUntil = 0;
+function trySwipeTab(x, y) {
+  if (!swipeStart) return;
+  const delta = swipeTabDelta(x - swipeStart.x, y - swipeStart.y, Date.now() - swipeStart.t);
+  if (!delta) return;
+  swipeStart = null;
+  suppressClickUntil = Date.now() + 500;
+  const idx = RANK_TABS.findIndex(tb => tb.key === S.tab);
+  const next = RANK_TABS[idx + delta];
+  if (next) switchRankTab(next.key); // 両端では止まる（反対端へ回らない）
+}
+document.addEventListener('touchstart', e => {
+  swipeStart = null;
+  if (e.touches.length !== 1 || S.view !== 'ranking' || S.zoom) return;
+  const target = e.target;
+  if (target && target.closest && target.closest('input,select,textarea,[contenteditable="true"],.matrix-extra-list,#zoom')) return;
+  const x = e.touches[0].clientX;
+  if (x < 24 || x > window.innerWidth - 24) return;
+  swipeStart = { x, y: e.touches[0].clientY, t: Date.now() };
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (swipeStart && e.touches.length === 1) trySwipeTab(e.touches[0].clientX, e.touches[0].clientY);
+  else if (e.touches.length !== 1) swipeStart = null;
+}, { passive: true });
+document.addEventListener('touchend', e => {
+  if (swipeStart && e.changedTouches && e.changedTouches.length === 1) {
+    trySwipeTab(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+  }
+  swipeStart = null;
+}, { passive: true });
+document.addEventListener('touchcancel', () => { swipeStart = null; }, { passive: true });
+
 let scrollTick = false;
 window.addEventListener('scroll', () => {
   if (scrollTick) return;
@@ -1930,6 +1999,7 @@ window.addEventListener('scroll', () => {
 }, { passive: true });
 
 document.addEventListener('click', e => {
+  if (Date.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); return; }
   const zoomEl = e.target.closest('[data-zoom]');
   const actEl = e.target.closest('[data-action]');
   // カード画像タップは拡大（行タップより優先）。ただしステッパー等のボタンは除く
@@ -1949,12 +2019,7 @@ document.addEventListener('click', e => {
       try { localStorage.setItem('lang', S.lang); } catch (e) {}
       applyLang(); render(); renderZoom(); updateSearchCount();
       break;
-    case 'tab':
-      if (S.tab === actEl.dataset.key && S.view === 'ranking') break;
-      S.tab = actEl.dataset.key; S.view = 'ranking'; S.deckKey = null; S.detailStack = []; S.zoom = null;
-      pushHistory();
-      if (S.tab === 'prizes') loadPrizes();
-      render(); window.scrollTo(0, 0); break;
+    case 'tab': switchRankTab(actEl.dataset.key); break;
     case 'prize-toggle': {
       const id = actEl.dataset.key;
       if (S.prizeOpen.has(id)) S.prizeOpen.delete(id); else S.prizeOpen.add(id);
@@ -2003,6 +2068,7 @@ document.addEventListener('click', e => {
       const top10 = S.snap._sorted.share.slice(0, 10).some(d => d.key === deck.key);
       S.matrixExtra = top10 ? '' : deck.key;
       S.matrixSel = null; S.view = 'ranking'; S.tab = 'matrix'; S.deckKey = null; S.detailStack = []; S.zoom = null;
+      tabScrollPositions.set(tabScrollKey(), 0);
       pushHistory();
       render(); window.scrollTo(0, 0);
       break;
@@ -2457,5 +2523,5 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   }
 }
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { qrEncode, buildQrPayload, parseQrPayload, deckSignature, normalizeSearch, deckName, cardName, STR, ENV_EN };
+  module.exports = { qrEncode, buildQrPayload, parseQrPayload, deckSignature, normalizeSearch, deckName, cardName, STR, ENV_EN, swipeTabDelta, RANK_TABS };
 }
