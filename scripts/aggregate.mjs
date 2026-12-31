@@ -20,6 +20,7 @@
 // 出力:
 //   data/index.json          環境一覧と生成状況
 //   data/env-{key}.json      環境ごとのスナップショット（デッキ統計）
+//   data/builds-{key}.json   環境ごとの入賞構築リスト（デッキ別。詳細画面で遅延読み込み）
 //   data/latest-prizes.json  直近（昨日・今日 JST）の大会ベスト4と構築
 //   data/cards.json          全カード検索用カタログ
 //   data/cards-fallback.json カードDB取得失敗時のフォールバック（取得成功時に更新）
@@ -43,6 +44,7 @@ const MIN_DECK_COUNT = 10; // デッキ表示下限（使用人数）
 const PRIZE_PLACING = 8; // 入賞 = 8位以内
 const CORE_ADOPT_RATIO = 0.3; // face 3枚目（核カード）の採用率下限
 const CUT_ADOPT_RATIO = 0.9; // cut（抜く候補）の採用率上限（以下）
+const MAX_PRIZE_BUILDS = 50; // 入賞構築リストのデッキごとの上限（代表構築を含む）
 
 const CONCURRENCY = 6; // API同時実行数（レート制限 50回/5分・エンドポイント別）
 
@@ -494,11 +496,15 @@ async function aggregateEnvironment(ctx, env, allTournaments) {
     }
   }
 
-  // デッキごとの統計
+  // デッキごとの統計（入賞構築リストは別ファイル用に分ける）
   const decks = [];
+  const prizeBuildsByDeck = {};
   for (const g of groups.values()) {
-    const deck = buildDeckStats(ctx, g, players);
-    if (deck) decks.push(deck);
+    const result = buildDeckStats(ctx, g, players);
+    if (!result) continue;
+    const { prizeBuilds, ...deck } = result;
+    decks.push(deck);
+    if (prizeBuilds?.length) prizeBuildsByDeck[deck.key] = prizeBuilds;
   }
   decks.sort((a, b) => b.count - a.count || b.winPct - a.winPct || a.key.localeCompare(b.key));
   console.log(`表示デッキ: ${decks.length}件（使用${MIN_DECK_COUNT}人以上＋入賞構築あり）`);
@@ -517,6 +523,8 @@ async function aggregateEnvironment(ctx, env, allTournaments) {
     tournaments: included.length,
     players,
     decks,
+    // main 側で data/builds-{key}.json へ分けて書き出す（env JSON には含めない）
+    prizeBuildsByDeck,
   };
 }
 
@@ -597,7 +605,7 @@ function buildDeckStats(ctx, g, totalPlayers) {
     if (!builds.has(buildKey)) builds.set(buildKey, []);
     builds.get(buildKey).push(e);
   }
-  let best = null;
+  const candidates = [];
   for (const instances of builds.values()) {
     const prizeInstances = instances.filter((e) => e.placing >= 1 && e.placing <= PRIZE_PLACING);
     if (!prizeInstances.length) continue;
@@ -608,20 +616,48 @@ function buildDeckStats(ctx, g, totalPlayers) {
       (sum, e) => sum + Math.sqrt(e.tournament.players) * (PRIZE_PLACING + 1 - e.placing), 0,
     );
     const score = (0.5 + winRate) * prizeScore;
-    const candidate = { instances, prizeInstances, wins, losses, winRate, score };
-    if (!best
-      || candidate.score > best.score
-      || (candidate.score === best.score && candidate.instances.length > best.instances.length)) {
-      best = candidate;
-    }
+    candidates.push({ instances, prizeInstances, wins, losses, winRate, score });
   }
-  if (!best) return null; // 入賞した構築がないデッキは表示しない
+  if (!candidates.length) return null; // 入賞した構築がないデッキは表示しない
+  // 代表構築のスコア順（同点なら使用者数が多い方）。先頭が代表構築。
+  candidates.sort((a, b) => b.score - a.score || b.instances.length - a.instances.length);
+  const best = candidates[0];
 
-  // 代表構築の実例は、最上位で入賞したもの（同順位なら大きい大会、新しい大会の順）
-  const repEntry = [...best.prizeInstances].sort((a, b) =>
+  // 構築の実例は、最上位で入賞したもの（同順位なら大きい大会、新しい大会の順）
+  const bestPrizeEntry = (candidate) => [...candidate.prizeInstances].sort((a, b) =>
     a.placing - b.placing || b.tournament.players - a.tournament.players
       || String(b.tournament.date).localeCompare(String(a.tournament.date)),
   )[0];
+  const repEntry = bestPrizeEntry(best);
+
+  // 入賞構築リスト（代表構築を含む・スコア順・デッキごとに上限まで）。
+  // cards は代表構築と同じ cardObj 形式だが、重複する imageKey / imageUrl は省く
+  // （画像は imageJp / imageEn を使うため表示・QR・マイページ保存に影響しない）。
+  const prizeBuilds = candidates.slice(0, MAX_PRIZE_BUILDS).map((candidate) => {
+    const entry = bestPrizeEntry(candidate);
+    return {
+      cards: entry.rawCards.map((c) => {
+        const { imageKey, imageUrl, ...card } = cardObj(c.name, {
+          count: c.count, printing: { set: c.set, number: c.number },
+        });
+        return card;
+      }),
+      tournament: entry.tournament.name,
+      date: String(entry.tournament.date).slice(0, 10),
+      placing: entry.placing,
+      players: entry.tournament.players,
+      player: entry.player,
+      wins: entry.record.wins ?? 0,
+      losses: entry.record.losses ?? 0,
+      ties: entry.record.ties ?? 0,
+      totalWins: candidate.wins,
+      totalLosses: candidate.losses,
+      winPct: round1(candidate.winRate * 100),
+      lists: candidate.instances.length,
+      prize: candidate.prizeInstances.length,
+      score: round1(candidate.score),
+    };
+  });
   const repNames = new Set(repEntry.cards.map((c) => c.name));
   const rep = {
     cards: repEntry.rawCards.map((c) => cardObj(c.name, {
@@ -739,6 +775,8 @@ function buildDeckStats(ctx, g, totalPlayers) {
     cut,
     matchups,
     build,
+    // aggregateEnvironment 側で分離して data/builds-{key}.json に出す
+    prizeBuilds,
   };
 }
 
@@ -927,7 +965,9 @@ async function main() {
   const currentEnv = environments.find((e) => e.current);
   const last7Env = environments.find((e) => e.key === 'last7');
   const pastEnvs = environments.filter((e) => !e.current && e.key !== 'last7');
-  const isGenerated = (env) => existsSync(path.join(DATA_DIR, `env-${env.key}.json`));
+  // 入賞構築リスト（builds-*.json）が無い環境も未生成扱いにして、過去環境は少しずつ再集計して補う
+  const isGenerated = (env) => existsSync(path.join(DATA_DIR, `env-${env.key}.json`))
+    && existsSync(path.join(DATA_DIR, `builds-${env.key}.json`));
 
   // 対象環境を決める
   let targets = [];
@@ -979,9 +1019,18 @@ async function main() {
     const allTournaments = await fetchTournaments();
     console.log(`大会一覧: ${allTournaments.length}件`);
     for (const env of targets) {
-      const snapshot = await aggregateEnvironment(ctx, env, allTournaments);
+      const { prizeBuildsByDeck, ...snapshot } = await aggregateEnvironment(ctx, env, allTournaments);
       await writeJson(path.join(DATA_DIR, `env-${env.key}.json`), snapshot);
       console.log(`data/env-${env.key}.json を書き出しました`);
+      const buildsFile = {
+        key: env.key,
+        fetchedAt: snapshot.fetchedAt,
+        decks: prizeBuildsByDeck ?? {},
+      };
+      await writeJson(path.join(DATA_DIR, `builds-${env.key}.json`), buildsFile);
+      const buildCount = Object.values(buildsFile.decks).reduce((sum, list) => sum + list.length, 0);
+      const buildBytes = Buffer.byteLength(JSON.stringify(buildsFile));
+      console.log(`data/builds-${env.key}.json を書き出しました（${Object.keys(buildsFile.decks).length}デッキ / ${buildCount}構築 / ${Math.round(buildBytes / 1024)}KB）`);
     }
     const latest = await buildLatestPrizes(ctx, allTournaments);
     await writeJson(path.join(DATA_DIR, 'latest-prizes.json'), latest);

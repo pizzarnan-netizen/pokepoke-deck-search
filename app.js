@@ -41,6 +41,12 @@ const STR = {
     legend: '<br>斜線＋破線枠は10戦未満（参考値）。合算勝率は表示中の他デッキとの合計。',
     orMore: '%以上', range: (a, b) => `${a}%以上${b}%未満`, under: n => n + '%未満',
     repBuild: '代表構築', adopt: '採用', avg: '平均', inBuild: n => '構築内 ' + n + '枚',
+    repListLabel: '入賞構築から選ぶ', repBadge: '代表',
+    repLoading: '入賞構築を読み込み中…',
+    repNone: '入賞構築リストはまだありません。次回の自動集計後に表示されます。',
+    repFail: '入賞構築リストを読み込めませんでした。もう一度開いてみてください。',
+    buildWin: '構築勝率', listsPrize: (l, pr) => `使用${l}・入賞${pr}`,
+    placingOf: (players, placing) => `${players}人中${placing}位`,
     energyPick: 'エネルギー選択（1〜3種）', reset: '戻す', makeQr: 'QRコード生成',
     candidates: '入れ替え候補', cutCandidates: '抜く候補', otherCards: 'その他のカード',
     cardSearchPh: 'カード名で検索（ひらがな可）', loadingCards: 'カード一覧を読み込み中…',
@@ -111,6 +117,12 @@ const STR = {
     legend: '<br>Hatched / dashed cells: under 10 games (reference). Total WR is vs. the other decks shown.',
     orMore: '%+', range: (a, b) => `${a}–${b}%`, under: n => 'Under ' + n + '%',
     repBuild: 'Representative build', adopt: 'Usage', avg: 'Avg', inBuild: n => 'In build ×' + n,
+    repListLabel: 'Choose a prize build', repBadge: 'Rep.',
+    repLoading: 'Loading prize builds…',
+    repNone: 'The prize build list is not available yet. It will appear after the next automatic update.',
+    repFail: 'Could not load the prize build list. Please try opening it again.',
+    buildWin: 'Build WR', listsPrize: (l, pr) => `${l} lists · ${pr} prizes`,
+    placingOf: (players, placing) => `#${placing} of ${players}`,
     energyPick: 'Energy (choose 1–3)', reset: 'Reset', makeQr: 'Generate QR',
     candidates: 'Swap candidates', cutCandidates: 'Cut candidates', otherCards: 'Other cards',
     cardSearchPh: 'Search cards', loadingCards: 'Loading card list…',
@@ -206,6 +218,9 @@ const S = {
   detailTab: 'build',   // 'build' | 'match' | 'matrix'
   matchSort: 'games',   // 'games' | 'win'
   builds: new Map(),    // envKey+'|'+deckKey -> {cards:Map, order:[], energy:Set, dirty}
+  prizeBuilds: new Map(), // envKey -> {status:'loading'|'ready'|'missing'|'error', data}
+  repSel: new Map(),    // envKey+'|'+deckKey -> {index, build} 選択中の入賞構築（無ければ代表構築）
+  repListOpen: false,   // 代表構築プルダウンが開いているか
   catalog: null,        // data/cards.json
   catalogLoading: false,
   candQuery: '',
@@ -228,7 +243,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
-const APP_VERSION = 'v63';
+const APP_VERSION = 'v64';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
@@ -334,7 +349,7 @@ async function restoreHistory(st) {
   S.matrixExtra = st.matrixExtra || '';
   S.myDeckId = st.myDeckId || null;
   if (S.view === 'myedit' || S.view === 'myqr') { stopQrCamera(); S.view = 'mypage'; }
-  S.matrixSel = null; S.detailMatrixSel = null; S.matrixExtraOpen = false; S.candQuery = '';
+  S.matrixSel = null; S.detailMatrixSel = null; S.matrixExtraOpen = false; S.candQuery = ''; S.repListOpen = false;
   S.zoom = (st.zoomId && cardRegistry.get(st.zoomId)) ? { card: cardRegistry.get(st.zoomId) } : null;
   if (envChanged || !S.snap) {
     S.loading = true; render();
@@ -412,7 +427,7 @@ function goHome() {
   saveTabScroll(); saveDetailScroll();
   S.view = 'ranking'; S.tab = 'share'; S.query = '';
   S.deckKey = null; S.detailStack = []; S.detailTab = 'build';
-  S.zoom = null; S.matrixSel = null; S.detailMatrixSel = null; S.matrixExtraOpen = false;
+  S.zoom = null; S.matrixSel = null; S.detailMatrixSel = null; S.matrixExtraOpen = false; S.repListOpen = false;
   tabScrollPositions.set(tabScrollKey('share'), 0);
   pushHistory();
   render(); renderZoom();
@@ -557,7 +572,7 @@ function prepareSnapshot(snap) {
 async function selectEnv(envKey, force) {
   saveTabScroll();
   S.envKey = envKey;
-  S.view = 'ranking'; S.deckKey = null; S.detailStack = []; S.matrixSel = null; S.zoom = null;
+  S.view = 'ranking'; S.deckKey = null; S.detailStack = []; S.matrixSel = null; S.zoom = null; S.repListOpen = false;
   pushHistory();
   S.loading = true; render(); restoreTabScroll();
   const snap = await loadSnapshot(envKey, force);
@@ -573,6 +588,8 @@ async function refreshData() {
   S.loading = true; render();
   S.catalog = null;
   S.snapshots.clear();
+  S.prizeBuilds.clear();
+  S.repListOpen = false;
   S.prizes = null;
   try {
     if ('serviceWorker' in navigator) {
@@ -615,6 +632,74 @@ async function loadCatalog() {
   S.catalogLoading = false;
   renderCandResults();
   renderMyCandResults();
+}
+
+/* 入賞構築リスト data/builds-{env}.json は、代表構築プルダウンを開いた時だけ読み込む。
+   集計前でファイルが無い環境（404）でも壊れないよう missing として扱い、
+   次に開いた時に再試行する。 */
+async function loadPrizeBuilds(envKey) {
+  if (!envKey) return;
+  const cur = S.prizeBuilds.get(envKey);
+  if (cur && (cur.status === 'loading' || cur.status === 'ready')) return;
+  S.prizeBuilds.set(envKey, { status: 'loading', data: null });
+  let entry;
+  try {
+    const data = await fetchJson('data/builds-' + encodeURIComponent(envKey) + '.json');
+    if (!data || typeof data.decks !== 'object' || data.decks === null) throw new Error('bad builds data');
+    entry = { status: 'ready', data };
+  } catch (e) {
+    entry = { status: String(e && e.message).startsWith('404') ? 'missing' : 'error', data: null };
+  }
+  S.prizeBuilds.set(envKey, entry);
+  if (S.view === 'detail' && S.detailTab === 'build' && S.repListOpen && S.envKey === envKey) {
+    const y = window.scrollY || 0;
+    renderDetailBody();
+    window.scrollTo(0, y);
+  }
+}
+function repSelKey(deck) { return S.envKey + '|' + deck.key; }
+function selectedRep(deck) { return S.repSel.get(repSelKey(deck)) || null; }
+/* 表示中の構築情報。入賞構築を選んでいればそれ、無ければ代表構築（deck.rep）。 */
+function currentRepInfo(deck) {
+  const sel = selectedRep(deck);
+  if (sel && sel.build) return sel.build;
+  const rep = deck.rep || {};
+  const b = deck.build || {};
+  return { ...rep, winPct: b.winPct, lists: b.lists, prize: b.prize };
+}
+function repListHtml(deck) {
+  if (!S.repListOpen) return '';
+  const entry = S.prizeBuilds.get(S.envKey);
+  if (!entry || entry.status === 'loading') {
+    return `<div class="rep-list"><div class="rep-list-note">${esc(t('repLoading'))}</div></div>`;
+  }
+  if (entry.status === 'missing') {
+    return `<div class="rep-list"><div class="rep-list-note">${esc(t('repNone'))}</div></div>`;
+  }
+  if (entry.status !== 'ready') {
+    return `<div class="rep-list"><div class="rep-list-note">${esc(t('repFail'))}</div></div>`;
+  }
+  const list = entry.data.decks[deck.key] || [];
+  if (!list.length) {
+    return `<div class="rep-list"><div class="rep-list-note">${esc(t('repNone'))}</div></div>`;
+  }
+  const sel = selectedRep(deck);
+  const selIndex = sel ? sel.index : 0;
+  let h = '<div class="rep-list" role="listbox" aria-label="' + esc(t('repListLabel')) + '">';
+  list.forEach((b, i) => {
+    const title = [b.date, b.tournament].filter(Boolean).join(' ・ ');
+    const sub = [
+      b.players != null && b.placing != null ? t('placingOf')(b.players, b.placing) : '',
+      b.player || '',
+      b.wins != null ? t('record')(b.wins, b.losses || 0, b.ties || 0) : '',
+    ].filter(Boolean).join(' ・ ');
+    h += `<button class="rep-row ${i === selIndex ? 'sel' : ''}" data-action="rep-pick" data-idx="${i}" role="option" aria-selected="${i === selIndex}">
+      <span class="rep-row-main"><span class="rep-row-title">${i === 0 ? `<span class="rep-badge">${esc(t('repBadge'))}</span>` : ''}${esc(title)}</span>
+      <span class="rep-row-sub">${esc(sub)}</span></span>
+      <span class="rep-row-stat"><b>${esc(pct1(b.winPct))}</b><small>${esc(t('listsPrize')(b.lists ?? 0, b.prize ?? 0))}</small></span>
+    </button>`;
+  });
+  return h + '</div>';
 }
 
 /* ---------------- header / tabs ---------------- */
@@ -1013,7 +1098,7 @@ function getBuild(deck) {
   const key = S.envKey + '|' + deck.key;
   if (!S.builds.has(key)) {
     const cards = new Map(), order = [];
-    for (const c of deck.rep?.cards || []) {
+    for (const c of currentRepInfo(deck).cards || []) {
       const id = cardId(c);
       registerCard(c);
       cards.set(id, { card: c, count: c.count || 1 });
@@ -1072,13 +1157,16 @@ function adoptLine(card) {
 }
 function buildHtml(deck) {
   const build = getBuild(deck);
-  const rep = deck.rep || {};
-  let h = `<div class="section"><h2>${esc(t('repBuild'))}</h2>`;
+  const rep = currentRepInfo(deck);
+  let h = `<div class="section"><h2><button class="rep-toggle" data-action="rep-toggle" aria-expanded="${S.repListOpen}" aria-label="${esc(t('repListLabel'))}">${esc(t('repBuild'))}<span class="rep-chev ${S.repListOpen ? 'open' : ''}" aria-hidden="true">▼</span></button></h2>`;
+  h += repListHtml(deck);
   if (rep.tournament) {
     h += `<div class="rep-meta">${esc(rep.tournament)}${rep.date ? ' (' + esc(rep.date) + ')' : ''} ` +
       `${rep.placing != null ? t('rank')(rep.placing) : ''}${rep.players ? ' / ' + t('players')(rep.players) : ''}` +
       `${rep.player ? ' ・ ' + esc(rep.player) : ''}` +
-      `${rep.wins != null ? ' ・ ' + t('record')(rep.wins, rep.losses, rep.ties || 0) : ''}</div>`;
+      `${rep.wins != null ? ' ・ ' + t('record')(rep.wins, rep.losses, rep.ties || 0) : ''}` +
+      `${rep.winPct != null ? ' ・ ' + esc(t('buildWin')) + ' ' + pct1(rep.winPct) : ''}` +
+      `${rep.lists != null && rep.prize != null ? '（' + esc(t('listsPrize')(rep.lists, rep.prize)) + '）' : ''}</div>`;
   }
   h += '<div class="card-grid">';
   for (const id of build.order) {
@@ -1125,7 +1213,7 @@ function candRowHtml(deck, card, sub) {
 }
 function candidatesHtml(deck, build) {
   let h = '';
-  const grow = (deck.rep?.cards || []).filter(c => c.count === 1 && c.avg != null && c.avg >= 1.5);
+  const grow = (currentRepInfo(deck).cards || []).filter(c => c.count === 1 && c.avg != null && c.avg >= 1.5);
   const others = [...(deck.others || []), ...grow].sort((a, b) => (b.adoptPct ?? 0) - (a.adoptPct ?? 0));
   if (others.length) {
     h += `<div class="section"><h2>${esc(t('candidates'))}</h2>`;
@@ -2067,7 +2155,7 @@ function openDeck(key) {
   if (S.view === 'detail' && S.deckKey === key) return; // 詳細マトリクスの自デッキ見出し等
   saveTabScroll(); saveDetailScroll();
   if (S.view === 'detail' && S.deckKey && S.deckKey !== key) S.detailStack.push(S.deckKey);
-  S.view = 'detail'; S.deckKey = key; S.detailTab = 'build'; S.candQuery = ''; S.zoom = null; S.detailMatrixSel = null;
+  S.view = 'detail'; S.deckKey = key; S.detailTab = 'build'; S.candQuery = ''; S.zoom = null; S.detailMatrixSel = null; S.repListOpen = false;
   pushHistory();
   render();
   window.scrollTo(0, 0);
@@ -2100,7 +2188,7 @@ document.addEventListener('touchmove', e => {
   const dx = e.touches[0].clientX - ptrStartX;
   const dy = e.touches[0].clientY - ptrStartY;
   if (dy <= 0 || dy <= Math.abs(dx)) return; // 下方向が主でない操作は通す
-  const inner = e.target && e.target.closest ? e.target.closest('.matrix-extra-list') : null;
+  const inner = e.target && e.target.closest ? e.target.closest('.matrix-extra-list,.rep-list') : null;
   if (inner && inner.scrollTop > 0) return; // 内部リストを戻すスクロールは通す
   if ((window.scrollY || document.documentElement.scrollTop || 0) <= 0) e.preventDefault();
 }, { passive: false });
@@ -2131,6 +2219,7 @@ function switchDetailTab(key) {
   if (S.view !== 'detail' || S.detailTab === key) return false;
   saveDetailScroll();
   S.detailTab = key;
+  S.repListOpen = false;
   pushHistory();
   render(); restoreDetailScroll();
   return true;
@@ -2346,7 +2435,7 @@ document.addEventListener('touchstart', e => {
   if (e.touches.length !== 1 || (S.view !== 'ranking' && S.view !== 'detail') || S.zoom) return;
   if (S.view === 'detail' && !(S.snap && S.snap._byKey.has(S.deckKey))) return;
   const target = e.target;
-  if (target && target.closest && target.closest('input,select,textarea,[contenteditable="true"],.matrix-extra-list,#zoom,.stepper,.add-btn,.energy-pick,.build-bar,.seg')) return;
+  if (target && target.closest && target.closest('input,select,textarea,[contenteditable="true"],.matrix-extra-list,.rep-list,.rep-toggle,#zoom,.stepper,.add-btn,.energy-pick,.build-bar,.seg')) return;
   const x = e.touches[0].clientX;
   if (x < 24 || x > window.innerWidth - 24) return;
   const now = Date.now();
@@ -2501,6 +2590,30 @@ document.addEventListener('click', e => {
       if (!deck) break;
       S.builds.delete(S.envKey + '|' + deck.key);
       renderDetailBody();
+      break;
+    }
+    case 'rep-toggle': {
+      S.repListOpen = !S.repListOpen;
+      if (S.repListOpen) loadPrizeBuilds(S.envKey);
+      const y = window.scrollY || 0;
+      renderDetailBody();
+      window.scrollTo(0, y);
+      break;
+    }
+    case 'rep-pick': {
+      if (!deck) break;
+      const entry = S.prizeBuilds.get(S.envKey);
+      const list = entry && entry.status === 'ready' ? (entry.data.decks[deck.key] || []) : [];
+      const idx = Number(actEl.dataset.idx);
+      const picked = list[idx];
+      if (!picked || !Array.isArray(picked.cards)) break;
+      S.repSel.set(repSelKey(deck), { index: idx, build: picked });
+      // 編集状態を選んだ構築で作り直す（＋−・QR・マイページ保存はこの構築で動く）
+      S.builds.delete(S.envKey + '|' + deck.key);
+      S.repListOpen = false;
+      const y = window.scrollY || 0;
+      renderDetailBody();
+      window.scrollTo(0, y);
       break;
     }
     case 'make-qr': if (deck) makeQr(deck); break;
