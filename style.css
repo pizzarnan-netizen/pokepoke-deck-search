@@ -218,7 +218,7 @@ select.env-btn option{background:var(--surface);color:var(--text)}
 .btn.primary{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
 .btn:disabled{opacity:.4}
 .qr-area{text-align:center;padding:12px 0 4px}
-.qr-area canvas{background:#fff;border-radius:8px;max-width:min(78vw,320px);width:100%;height:auto}
+.qr-area canvas,.qr-area .qr-img{background:#fff;border-radius:8px;max-width:min(78vw,320px);width:100%;height:auto;margin:0 auto;-webkit-touch-callout:default}
 .qr-area .qr-text{color:var(--muted);font-size:10px;word-break:break-all;margin:8px 4px;font-family:monospace}
 
 /* candidate lists */

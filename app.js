@@ -46,7 +46,7 @@ const STR = {
     cardSearchPh: 'カード名で検索（ひらがな可）', loadingCards: 'カード一覧を読み込み中…',
     noCards: '該当するカードがありません', trainer: 'トレーナー', pokemon: 'ポケモン',
     byGames: '試合数順', byWin: '勝率順', favored: '有利', unfavored: '不利', matchCount: n => n + '件',
-    noMatchData: '対戦データがありません', close: '閉じる', savePng: 'PNG保存',
+    noMatchData: '対戦データがありません', close: '閉じる', savePng: 'PNG保存', qrLongPress: 'QRを長押しでも保存できます',
     zoomLabel: name => name + 'を拡大', energyAlt: name => name + 'エネルギー',
     decrease: '減らす', increase: '増やす', add: '追加',
     qrError: name => `「${name}」のQR用番号が未登録のため生成できません`,
@@ -116,7 +116,7 @@ const STR = {
     cardSearchPh: 'Search cards', loadingCards: 'Loading card list…',
     noCards: 'No cards found', trainer: 'Trainer', pokemon: 'Pokémon',
     byGames: 'By games', byWin: 'By win rate', favored: 'Favored', unfavored: 'Unfavored', matchCount: n => n,
-    noMatchData: 'No matchup data', close: 'Close', savePng: 'Save PNG',
+    noMatchData: 'No matchup data', close: 'Close', savePng: 'Save PNG', qrLongPress: 'Long-press the QR code to save it',
     zoomLabel: name => 'Enlarge ' + name, energyAlt: name => name + ' Energy',
     decrease: 'Decrease', increase: 'Increase', add: 'Add',
     qrError: name => `Cannot generate QR: no QR number registered for "${name}"`,
@@ -228,7 +228,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
-const APP_VERSION = 'v52';
+const APP_VERSION = 'v53';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
@@ -2696,7 +2696,15 @@ function makeQrForBuild(build) {
   lastQrCanvas = canvas;
   area.innerHTML = '<div class="qr-area"></div>';
   const box = area.querySelector('.qr-area');
-  box.appendChild(canvas);
+  const img = document.createElement('img');
+  img.src = canvas.toDataURL('image/png');
+  img.alt = 'QR';
+  img.className = 'qr-img';
+  box.appendChild(img);
+  const hint = document.createElement('div');
+  hint.className = 'note';
+  hint.textContent = t('qrLongPress');
+  box.appendChild(hint);
   const actions = document.createElement('div');
   actions.className = 'build-actions';
   actions.innerHTML = `<button class="btn" data-action="close-qr">${esc(t('close'))}</button>` +
@@ -2704,8 +2712,13 @@ function makeQrForBuild(build) {
   box.appendChild(actions);
   box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
-function saveQrPng() {
+async function saveQrPng() {
   if (!lastQrCanvas) return;
+  const blob = await new Promise(r => lastQrCanvas.toBlob(r, 'image/png'));
+  const file = new File([blob], 'pokepoke-deck-qr.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
   const a = document.createElement('a');
   a.href = lastQrCanvas.toDataURL('image/png');
   a.download = 'pokepoke-deck-qr.png';
