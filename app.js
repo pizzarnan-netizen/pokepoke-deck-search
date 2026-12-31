@@ -228,7 +228,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
-const APP_VERSION = 'v53';
+const APP_VERSION = 'v54';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
@@ -991,7 +991,20 @@ if (typeof MutationObserver !== 'undefined' && document.body) {
         }
       }
     }
+    fitPageWidth();
   }).observe(document.body, { childList: true, subtree: true });
+}
+
+/* 文字拡大端末でページ全体が画面幅を超えて横スライドできる状態になる対策。
+   実際に溢れている時だけ html に .page-tight を付け、余白と文字を少し詰める。
+   収まっている端末の表示は変えない。 */
+function fitPageWidth() {
+  const de = document.documentElement;
+  const vw = window.innerWidth || de.clientWidth;
+  if (!vw) return;
+  de.classList.remove('page-tight');
+  const overflow = Math.max(de.scrollWidth, document.body ? document.body.scrollWidth : 0) > vw + 1;
+  if (overflow) de.classList.add('page-tight');
 }
 
 /* ---------------- detail: build editor ---------------- */
@@ -2394,6 +2407,7 @@ document.addEventListener('touchcancel', () => {
 }, { passive: true });
 window.addEventListener('resize', () => {
   fitMatrixTotals(document);
+  fitPageWidth();
   if (swipeState && swipeState.stage && !swipeState.committing) {
     const originScrollY = swipeState.originScrollY || 0;
     const kind = swipeState.kind;
