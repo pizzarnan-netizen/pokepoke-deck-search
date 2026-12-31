@@ -18,7 +18,7 @@ const energyByJp = Object.fromEntries(ENERGY.map(e => [e.jp, e]));
 /* ---------------- i18n (日本語 / English) ---------------- */
 const STR = {
   ja: {
-    title: 'ポケポケデッキ検索', refresh: '更新', pastEnv: '過去の環境', currentEnv: '現在の環境',
+    title: 'ポケポケデッキ検索', refresh: '更新', home: 'ホームに戻る', pastEnv: '過去の環境', currentEnv: '現在の環境',
     last7: '直近7日', notGenerated: '（未生成）', tournaments: n => n + '大会', players: n => n + '人',
     updated: '更新', refreshedMsg: '最新データに更新しました', limitlessResults: 'Limitless大会結果', top4: 'ベスト4', entries: n => n + '件',
     tabShare: '使用率順', tabWin: '勝率順', tabExp: '期待勝率順', tabMatrix: 'マトリクス', tabPrizes: '最新入賞',
@@ -88,7 +88,7 @@ const STR = {
     qrDuplicateConfirm: name => `同じ構築の「${name}」が既に登録されています。それでも別のデッキとして登録しますか？`,
   },
   en: {
-    title: 'Poké Pocket Deck Search', refresh: 'Refresh', pastEnv: 'Past formats', currentEnv: 'Current format',
+    title: 'Poké Pocket Deck Search', refresh: 'Refresh', home: 'Back to home', pastEnv: 'Past formats', currentEnv: 'Current format',
     last7: 'Last 7 days', notGenerated: ' (not generated)', tournaments: n => n + ' tournaments', players: n => n + ' players',
     updated: 'Updated', refreshedMsg: 'Updated to the latest data', limitlessResults: 'Limitless tournament results', top4: 'Top 4', entries: n => n + ' entries',
     tabShare: 'By usage', tabWin: 'By win rate', tabExp: 'By expected WR', tabMatrix: 'Matrix', tabPrizes: 'Latest Top 4',
@@ -228,7 +228,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
-const APP_VERSION = 'v48';
+const APP_VERSION = 'v49';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
@@ -401,7 +401,22 @@ function langBtnHtml() {
     `<span class="${isEn() ? 'on' : ''}">EN</span><span class="sep">/</span><span class="${isEn() ? '' : 'on'}">JP</span></button>`;
 }
 function titleRowHtml() {
-  return `<div class="title-row"><div class="app-title">${esc(t('title'))}</div></div>`;
+  return `<div class="title-row"><div class="app-title">${esc(t('title'))}</div>` +
+    `<button class="icon-btn" data-action="home" aria-label="${esc(t('home'))}" title="${esc(t('home'))}">⌂</button>` +
+    `<button class="icon-btn" data-action="refresh" aria-label="${esc(t('refresh'))}" title="${esc(t('refresh'))}">🔄</button></div>`;
+}
+/* ホーム（ランキングのトップ）へ一発で戻る。使用率順・検索クリア・スクロール先頭。
+   履歴には新しいエントリとして積むので、戻る操作で直前の画面に戻れる。 */
+function goHome() {
+  saveTabScroll(); saveDetailScroll();
+  S.view = 'ranking'; S.tab = 'share'; S.query = '';
+  S.deckKey = null; S.detailStack = []; S.detailTab = 'build';
+  S.zoom = null; S.matrixSel = null; S.detailMatrixSel = null; S.matrixExtraOpen = false;
+  tabScrollPositions.set(tabScrollKey('share'), 0);
+  pushHistory();
+  render(); renderZoom();
+  window.scrollTo(0, 0);
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => window.scrollTo(0, 0));
 }
 function applyLang() {
   try {
@@ -553,7 +568,7 @@ async function selectEnv(envKey, force) {
 async function refreshData() {
   /* 引っ張って更新（ページ再読み込み）相当: 全キャッシュを捨てて最新を取り直す。
      骨組み表示でページ高さが崩れて位置が丸められるので、先に保存して最後に戻す。 */
-  saveTabScroll();
+  saveTabScroll(); saveDetailScroll();
   S.loading = true; render();
   S.catalog = null;
   S.snapshots.clear();
@@ -574,6 +589,7 @@ async function refreshData() {
   S.myFlash = t('refreshedMsg') + '（' + t('updated') + ' ' + fmtDateTime(S.refreshedAt) + '）';
   S.loading = false; render();
   if (S.view === 'ranking') restoreTabScroll();
+  else if (S.view === 'detail') restoreDetailScroll();
 }
 async function loadPrizes(force) {
   if (S.prizesLoading) return;
@@ -2374,6 +2390,7 @@ document.addEventListener('click', e => {
   switch (action) {
     case 'env': if (actEl.dataset.key && actEl.dataset.key !== S.envKey) selectEnv(actEl.dataset.key); break;
     case 'refresh': refreshData(); break;
+    case 'home': goHome(); break;
     case 'lang':
       S.lang = isEn() ? 'ja' : 'en';
       try { localStorage.setItem('lang', S.lang); } catch (e) {}
