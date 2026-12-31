@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T11:57:59.861Z",
+  "generatedAt": "2026-12-31T11:59:29.543Z",
   "environments": [
     {
       "key": "last7",
@@ -11,7 +11,7 @@
       "available": true,
       "tournaments": 25,
       "players": 1924,
-      "fetchedAt": "2026-12-31T11:38:33.441Z"
+      "fetchedAt": "2026-12-31T11:59:29.040Z"
     },
     {
       "key": "c2",
