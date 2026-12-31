@@ -1,9 +1,12 @@
 'use strict';
 /* ポケポケデッキ検索 Service Worker
-   - 静的ファイル: cache-first（更新時は CACHE_VERSION を上げる）
+   - 静的ファイル: network-first。ただし fetch の既定はブラウザのHTTPキャッシュ
+     （GitHub Pages は max-age=600）を使うため、更新直後10分間は古い
+     index.html / app.js が返ってしまう。cache:'no-cache' で必ず再検証する
+     （変わっていなければ304で済む）。
    - data/*.json: network-first（失敗時はキャッシュ）
    - カード画像（外部）: cache-first のランタイムキャッシュ */
-const CACHE_VERSION = 'v44';
+const CACHE_VERSION = 'v45';
 const STATIC_CACHE = 'pokepoke-static-' + CACHE_VERSION;
 const DATA_CACHE = 'pokepoke-data-' + CACHE_VERSION;
 const IMAGE_CACHE = 'pokepoke-images-' + CACHE_VERSION;
@@ -28,7 +31,7 @@ const STATIC_FILES = [
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(STATIC_CACHE)
-      .then(cache => cache.addAll(STATIC_FILES))
+      .then(cache => cache.addAll(STATIC_FILES.map(u => new Request(u, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -53,7 +56,7 @@ self.addEventListener('fetch', event => {
   if (isData) {
     // network-first: 最新の集計を優先し、オフライン時はキャッシュ
     event.respondWith(
-      fetch(req)
+      fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
         .then(res => {
           if (res.ok) {
             const copy = res.clone();
@@ -83,7 +86,7 @@ self.addEventListener('fetch', event => {
 
   // 同一オリジンの静的ファイル: network-first（更新をすぐ反映）、失敗時はキャッシュ
   event.respondWith(
-    fetch(req).then(res => {
+    fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then(res => {
       if (res.ok) {
         const copy = res.clone();
         caches.open(STATIC_CACHE).then(cache => cache.put(req, copy));

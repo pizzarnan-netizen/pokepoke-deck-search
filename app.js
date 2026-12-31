@@ -59,7 +59,7 @@ const STR = {
     deckNamePh: 'デッキ名', save: '保存', saveToMy: 'マイページに保存',
     edit: '編集', deleteDeck: 'デッキを削除', confirmDeleteDeck: 'このデッキと戦績を削除しますか？',
     matchupTable: '相手別相性', history: '対戦履歴', noMatches: 'まだ対戦記録がありません',
-    settings: '設定', language: '言語', exportData: 'エクスポート', importData: 'インポート',
+    settings: '設定', appVersion: 'バージョン', language: '言語', exportData: 'エクスポート', importData: 'インポート',
     importConfirm: (d, m) => `デッキ${d}件・戦績${m}件を読み込みます。現在のデータは置き換わります。よろしいですか？`,
     importFail: '読み込めませんでした。ファイルを確認してください。',
     imported: '読み込みました', needName: 'デッキ名を入れてください',
@@ -129,7 +129,7 @@ const STR = {
     deckNamePh: 'Deck name', save: 'Save', saveToMy: 'Save to My Page',
     edit: 'Edit', deleteDeck: 'Delete deck', confirmDeleteDeck: 'Delete this deck and its match records?',
     matchupTable: 'Matchups by opponent', history: 'Match history', noMatches: 'No matches recorded yet',
-    settings: 'Settings', language: 'Language', exportData: 'Export', importData: 'Import',
+    settings: 'Settings', appVersion: 'Version', language: 'Language', exportData: 'Export', importData: 'Import',
     importConfirm: (d, m) => `Import ${d} decks and ${m} matches? Current data will be replaced.`,
     importFail: 'Could not import. Please check the file.',
     imported: 'Imported', needName: 'Please enter a deck name',
@@ -219,6 +219,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
+const APP_VERSION = 'v45';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
@@ -229,10 +230,29 @@ let swipeStageActive = false;
 function tabScrollKey(tab) { return (S.envKey || '') + '|' + (tab || S.tab); }
 function saveTabScroll() {
   if (S.view !== 'ranking' || swipeStageActive) return;
-  tabScrollPositions.set(tabScrollKey(), window.scrollY || document.documentElement.scrollTop || 0);
+  const key = tabScrollKey();
+  const y = window.scrollY || document.documentElement.scrollTop || 0;
+  const saved = tabScrollPositions.get(key) || 0;
+  /* 内容が短くて保存位置までスクロールできない状態（骨組み表示・描画途中など）で
+     丸められた小さい値を保存すると、元の位置を上書きしてしまう。その場合は保存しない。 */
+  const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  if (y < saved && maxY < saved) return;
+  tabScrollPositions.set(key, y);
 }
 function restoreTabScroll() {
-  window.scrollTo(0, tabScrollPositions.get(tabScrollKey()) || 0);
+  const key = tabScrollKey();
+  const y = tabScrollPositions.get(key) || 0;
+  const apply = () => {
+    if (S.view !== 'ranking' || tabScrollKey() !== key) return;
+    try { window.scrollTo({ top: y, left: 0, behavior: 'instant' }); }
+    catch (e) { window.scrollTo(0, y); }
+  };
+  apply();
+  /* 実機では描画・画像読み込み・ステージ片付けの後に高さが変わり、
+     同期の scrollTo が丸められることがある。次のフレームでもう一度合わせる。 */
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => requestAnimationFrame(apply));
+  }
 }
 
 /* ---------------- history (ブラウザ／スマホの戻る対応) ---------------- */
@@ -1262,6 +1282,7 @@ function mypageHtml() {
     <div class="setting-row"><span>${esc(t('language'))}</span>${langBtnHtml()}</div>
     <div class="setting-row"><span>${esc(t('refresh'))}<br><small class="setting-sub">${esc(t('updated'))} ${esc(fmtDateTime(S.refreshedAt || S.snap?.fetchedAt))}</small></span>
       <button class="btn setting-btn" data-action="refresh">${esc(t('refresh'))}</button></div>
+    <div class="setting-row"><span>${esc(t('appVersion'))}</span><span class="setting-sub">${APP_VERSION}</span></div>
     <div class="note export-note">${esc(t('exportImportNote'))}</div>
     <div class="build-actions">
       <button class="btn" data-action="my-export">${esc(t('exportData'))}</button>
@@ -2133,7 +2154,10 @@ function finishSwipe(state, commitDir) {
       // switchRankTab が復元する。
       const ok = switchRankTab(state.neighborKey);
       cleanupSwipeStage(!ok);
-      if (!ok) window.scrollTo(0, state.originScrollY || 0);
+      /* min-height 解除でページ高さが変わり、確定時の復元が丸められることがあるので
+         片付け後にもう一度合わせる */
+      if (ok) restoreTabScroll();
+      else window.scrollTo(0, state.originScrollY || 0);
     } else {
       cleanupSwipeStage(true);
       window.scrollTo(0, state.originScrollY || 0);
@@ -2237,6 +2261,10 @@ window.addEventListener('resize', () => {
 
 let scrollTick = false;
 window.addEventListener('scroll', () => {
+  /* 位置はスクロールのたびに保存しておく。切り替え時の保存だけに頼ると、
+     保存前に描画が割り込む経路で位置が失われる。ステージ表示中・ランキング以外・
+     読み込み中（骨組みで高さが崩れている）は saveTabScroll 側とここで弾く。 */
+  if (!S.loading) saveTabScroll();
   if (scrollTick) return;
   scrollTick = true;
   requestAnimationFrame(() => { scrollTick = false; onScroll(); });
@@ -2763,7 +2791,18 @@ async function init() {
 if (typeof document !== 'undefined' && document.getElementById && document.getElementById('topbar')) {
   init();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+    const hadController = !!navigator.serviceWorker.controller;
+    let swReloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      /* 新しい版が有効になったら一度だけ読み直して、新しいJSで動かす
+         （初回インストール時は読み直さない） */
+      if (!hadController || swReloaded) return;
+      swReloaded = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+      .then(reg => reg.update())
+      .catch(() => {});
   }
 }
 if (typeof module !== 'undefined' && module.exports) {
