@@ -221,9 +221,14 @@ const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
+/* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
+   ページ高さが崩れて window.scrollY が0付近へ丸められる。その値を保存すると
+   元のタブの位置を上書きしてしまうので、ステージ表示中は保存しない
+   （位置はステージ構築前に保存済み）。 */
+let swipeStageActive = false;
 function tabScrollKey(tab) { return (S.envKey || '') + '|' + (tab || S.tab); }
 function saveTabScroll() {
-  if (S.view !== 'ranking') return;
+  if (S.view !== 'ranking' || swipeStageActive) return;
   tabScrollPositions.set(tabScrollKey(), window.scrollY || document.documentElement.scrollTop || 0);
 }
 function restoreTabScroll() {
@@ -233,6 +238,9 @@ function restoreTabScroll() {
 /* ---------------- history (ブラウザ／スマホの戻る対応) ---------------- */
 let historyReady = false;
 let restoringHistory = false;
+/* 戻る時のスクロール復元は tabScrollPositions で自前管理する。
+   ブラウザ自動復元と競合して位置がずれないよう manual にする。 */
+try { if (typeof history !== 'undefined' && 'scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (e) {}
 function navState() {
   return {
     app: 'pokepoke-deck-search',
@@ -476,7 +484,9 @@ async function selectEnv(envKey, force) {
   render(); restoreTabScroll();
 }
 async function refreshData() {
-  /* 引っ張って更新（ページ再読み込み）相当: 全キャッシュを捨てて最新を取り直す */
+  /* 引っ張って更新（ページ再読み込み）相当: 全キャッシュを捨てて最新を取り直す。
+     骨組み表示でページ高さが崩れて位置が丸められるので、先に保存して最後に戻す。 */
+  saveTabScroll();
   S.loading = true; render();
   S.catalog = null;
   S.snapshots.clear();
@@ -496,6 +506,7 @@ async function refreshData() {
   S.refreshedAt = new Date().toISOString(); try { localStorage.setItem('refreshedAt', S.refreshedAt); } catch (e) {}
   S.myFlash = t('refreshedMsg') + '（' + t('updated') + ' ' + fmtDateTime(S.refreshedAt) + '）';
   S.loading = false; render();
+  if (S.view === 'ranking') restoreTabScroll();
 }
 async function loadPrizes(force) {
   if (S.prizesLoading) return;
@@ -1870,7 +1881,9 @@ function closeZoom() {
 function render() {
   // スワイプ追従中に別の描画が割り込んだら、ステージを片付けてから描く
   // （タブ確定時の描画は committing フラグで除外し、確定側で片付ける）
+  let interruptedScroll = null;
   if (typeof swipeState !== 'undefined' && swipeState && swipeState.stage && !swipeState.committing) {
+    interruptedScroll = swipeState.originScrollY;
     cleanupSwipeStage(true);
     swipeState = null;
   }
@@ -1897,6 +1910,9 @@ function render() {
   }
   updateSearchCount();
   onScroll();
+  // スワイプ割り込みで片付けた場合は、ランキング表示なら元の位置へ戻す
+  // （タブ／環境切り替え等、呼び出し側が後から位置を決める場合はそちらが上書きする）
+  if (interruptedScroll != null && S.view === 'ranking') window.scrollTo(0, interruptedScroll);
 }
 function renderDetailBody() {
   const deck = S.snap?._byKey.get(S.deckKey);
@@ -2021,6 +2037,9 @@ function setSwipeNeighbor(state, dir) {
 function buildSwipeStage(state) {
   const main = $('#main');
   const header = $('#topbar');
+  // DOMを移す前に現在タブの位置を保存する（移した後は高さが崩れて位置が丸められる）
+  saveTabScroll();
+  state.originScrollY = window.scrollY || document.documentElement.scrollTop || 0;
   state.width = window.innerWidth;
   state.stageTop = header.getBoundingClientRect().bottom;
   // ヘッダー下端に見えている位置が、現在タブ内容のどこか
@@ -2036,6 +2055,10 @@ function buildSwipeStage(state) {
   const inner = document.createElement('div');
   inner.className = 'swipe-pane-inner';
   inner.style.transform = `translate3d(0,${-offset}px,0)`;
+  // 空になった #main でページ高さが崩れ、スクロール位置が丸められないよう高さを保持する
+  state.mainMinHeight = main.style.minHeight;
+  main.style.minHeight = main.offsetHeight + 'px';
+  swipeStageActive = true;
   while (main.firstChild) inner.appendChild(main.firstChild); // 現在タブはDOMごと移す
   pane.appendChild(inner);
   track.appendChild(pane);
@@ -2054,10 +2077,12 @@ function buildSwipeStage(state) {
 function cleanupSwipeStage(restoreMain) {
   const state = swipeState;
   if (!state || !state.stage) return;
+  const main = $('#main');
   if (restoreMain && state.currentInner) {
-    const main = $('#main');
     while (state.currentInner.firstChild) main.appendChild(state.currentInner.firstChild);
   }
+  if (main) main.style.minHeight = state.mainMinHeight || '';
+  swipeStageActive = false;
   state.stage.remove();
   state.stage = null;
   state.track = null;
@@ -2103,10 +2128,15 @@ function finishSwipe(state, commitDir) {
     if (commit) {
       state.committing = true;
       suppressClickUntil = Date.now() + 500;
+      // switchRankTab 内の saveTabScroll はステージ表示中のため効かない。
+      // 元タブの位置は buildSwipeStage で保存済みで、隣タブの位置は
+      // switchRankTab が復元する。
       const ok = switchRankTab(state.neighborKey);
       cleanupSwipeStage(!ok);
+      if (!ok) window.scrollTo(0, state.originScrollY || 0);
     } else {
       cleanupSwipeStage(true);
+      window.scrollTo(0, state.originScrollY || 0);
     }
     swipeState = null;
   };
@@ -2197,9 +2227,11 @@ document.addEventListener('touchcancel', () => {
 }, { passive: true });
 window.addEventListener('resize', () => {
   if (swipeState && swipeState.stage && !swipeState.committing) {
+    const originScrollY = swipeState.originScrollY || 0;
     cleanupSwipeStage(true);
     setTabActivePreview(S.tab);
     swipeState = null;
+    window.scrollTo(0, originScrollY);
   }
 });
 
