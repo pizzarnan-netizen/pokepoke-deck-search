@@ -92,6 +92,47 @@ const STR = {
     qrPreview: '読み取ったデッキ', qrDeckName: 'QRデッキ',
     qrDuplicate: name => `同じ構築の「${name}」が既に登録されています。`,
     qrDuplicateConfirm: name => `同じ構築の「${name}」が既に登録されています。それでも別のデッキとして登録しますか？`,
+    helpLabel: 'データと用語の説明', helpTitle: 'データと用語の説明',
+    helpSections: [
+      ['データについて', [
+        'Limitlessの大会結果から6時間ごとに自動集計しています（2時・8時・14時・20時）',
+        'デッキタイプの分け方はLimitless準拠です',
+        '使用者10人未満のデッキは表示されません',
+      ]],
+      ['使用率', [
+        'その環境の大会参加者のうち、そのデッキを使った人の割合です',
+      ]],
+      ['勝率', [
+        '勝ち÷（勝ち＋負け＋引き分け）です。引き分けも分母に入ります',
+      ]],
+      ['環境期待勝率', [
+        '対面ごとの勝率を、相手デッキの使用率に準じて重み付けしたものです',
+        'よく当たるデッキに勝てるほど高くなります',
+        '対面勝率は（勝ち＋1）÷（試合数＋2）で、1勝1敗分を足して50%に寄せています。試合数が少ない対面ほど50%に近づきます',
+        'ミラーは50%として計算しています',
+      ]],
+      ['参考値', [
+        '使用者19人以下、または30戦未満のデッキに付きます',
+        'データが少ないので、数字をそのまま信じないでください',
+      ]],
+      ['代表構築', [
+        '同じ構築で入賞している数・大会規模・勝率で選んでいます',
+        '▼から同じデッキの入賞構築を切り替えて見られます',
+      ]],
+      ['入れ替え候補・抜く候補', [
+        '入れ替え候補は代表構築にない採用カード全件です。代表構築1枚で平均1.5枚以上のカードも混ざります',
+        '抜く候補は採用率90%以下、または平均枚数が代表構築より0.5枚以上少ないカードです',
+      ]],
+      ['相性マトリクス', [
+        '◎65%以上、○55%以上65%未満、△45%以上55%未満、▲35%以上45%未満、×35%未満',
+        '10戦未満は斜線＋破線で表示されます',
+        '右端は合算勝率です',
+      ]],
+      ['マイページ', [
+        'デッキと戦績はこの端末内に保存されています',
+        '機種変更の前にエクスポートしてください',
+      ]],
+    ],
   },
   en: {
     title: 'Poké Pocket Deck Search', refresh: 'Refresh', home: 'Back to home', homeBtn: 'Home', pastEnv: 'Past formats', currentEnv: 'Current format',
@@ -168,6 +209,47 @@ const STR = {
     qrPreview: 'Scanned deck', qrDeckName: 'QR deck',
     qrDuplicate: name => `A deck with the same build, "${name}", is already registered.`,
     qrDuplicateConfirm: name => `A deck with the same build, "${name}", is already registered. Register it as a separate deck anyway?`,
+    helpLabel: 'About the data & terms', helpTitle: 'About the data & terms',
+    helpSections: [
+      ['About the data', [
+        'Automatically aggregated from Limitless tournament results every 6 hours (2:00, 8:00, 14:00, 20:00 JST)',
+        'Deck types follow the Limitless classification',
+        'Decks used by fewer than 10 players are not shown',
+      ]],
+      ['Usage rate', [
+        'Share of tournament players in that format who used the deck',
+      ]],
+      ['Win rate', [
+        'Wins ÷ (wins + losses + draws). Draws count in the denominator',
+      ]],
+      ['Expected win rate', [
+        'Each matchup win rate weighted by the opponent deck\'s usage rate',
+        'Higher when the deck beats the decks you face most often',
+        'Matchup win rate is (wins + 1) ÷ (games + 2), adding one win and one loss to pull it toward 50%. Matchups with fewer games sit closer to 50%',
+        'Mirror matches count as 50%',
+      ]],
+      ['Reference value (Ref.)', [
+        'Shown for decks with 19 or fewer players, or fewer than 30 games',
+        'Data is limited, so do not take the number at face value',
+      ]],
+      ['Representative build', [
+        'Chosen by number of prize finishes with the same build, tournament size, and win rate',
+        'Tap ▼ to switch between prize builds of the same deck',
+      ]],
+      ['Swap / cut candidates', [
+        'Swap candidates are all played cards not in the representative build. Cards with 1 copy in the representative build but an average of 1.5 or more are also included',
+        'Cut candidates are cards with usage of 90% or less, or whose average count is at least 0.5 below the representative build count',
+      ]],
+      ['Matchup matrix', [
+        '◎ 65%+, ○ 55% to under 65%, △ 45% to under 55%, ▲ 35% to under 45%, × under 35%',
+        'Under 10 games shown hatched with a dashed border',
+        'The rightmost column is the total win rate',
+      ]],
+      ['My Page', [
+        'Your decks and records are stored on this device',
+        'Export before changing devices',
+      ]],
+    ],
   },
 };
 /* 環境（拡張）名の英語表記。コードも併記するので未訳でも識別できる */
@@ -229,6 +311,7 @@ const S = {
   matrixExtra: '',      // 11行目・11列目に入れるデッキkey
   matrixExtraOpen: false,
   zoom: null,           // {card}
+  helpOpen: false,      // 「？」説明画面が開いているか
   prizes: null,         // data/latest-prizes.json
   prizesLoading: false,
   prizesError: false,
@@ -243,7 +326,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
-const APP_VERSION = 'v65';
+const APP_VERSION = 'v66';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
@@ -320,6 +403,7 @@ function navState() {
     detailTab: S.detailTab, matchSort: S.matchSort,
     matrixExtra: S.matrixExtra, myDeckId: S.myDeckId,
     zoomId: S.zoom ? cardId(S.zoom.card) : null,
+    helpOpen: !!S.helpOpen,
   };
 }
 function pushHistory() {
@@ -351,6 +435,7 @@ async function restoreHistory(st) {
   if (S.view === 'myedit' || S.view === 'myqr') { stopQrCamera(); S.view = 'mypage'; }
   S.matrixSel = null; S.detailMatrixSel = null; S.matrixExtraOpen = false; S.candQuery = ''; S.repListOpen = false;
   S.zoom = (st.zoomId && cardRegistry.get(st.zoomId)) ? { card: cardRegistry.get(st.zoomId) } : null;
+  S.helpOpen = !!st.helpOpen;
   if (envChanged || !S.snap) {
     S.loading = true; render();
     const snap = S.envKey ? await loadSnapshot(S.envKey, false) : null;
@@ -365,6 +450,7 @@ async function restoreHistory(st) {
   restoringHistory = false;
   render();
   renderZoom();
+  renderHelp();
   if (S.view === 'ranking') restoreTabScroll();
   else if (S.view === 'detail') restoreDetailScroll();
   else window.scrollTo(0, 0);
@@ -418,6 +504,7 @@ function langBtnHtml() {
 function titleRowHtml() {
   return `<div class="title-row"><div class="app-title">${esc(t('title'))}</div>` +
     `<a class="icon-btn x-btn" href="https://x.com/jjjjaaawwwww" target="_blank" rel="noopener" aria-label="X @jjjjaaawwwww" title="@jjjjaaawwwww"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-6.4L6.4 22H3.3l7.3-8.3L2.8 2h6.4l4.4 5.9L18.9 2zm-1.1 18h1.7L7.1 3.9H5.3L17.8 20z"/></svg></a>` +
+    `<button class="icon-btn help-btn" data-action="help-open" aria-label="${esc(t('helpLabel'))}" title="${esc(t('helpLabel'))}">?</button>` +
     `<button class="icon-btn" data-action="home" aria-label="${esc(t('home'))}" title="${esc(t('home'))}">${esc(t('homeBtn'))}</button>` +
     `<button class="icon-btn" data-action="refresh" aria-label="${esc(t('refresh'))}" title="${esc(t('refresh'))}">${esc(t('refresh'))}</button></div>`;
 }
@@ -427,10 +514,10 @@ function goHome() {
   saveTabScroll(); saveDetailScroll();
   S.view = 'ranking'; S.tab = 'share'; S.query = '';
   S.deckKey = null; S.detailStack = []; S.detailTab = 'build';
-  S.zoom = null; S.matrixSel = null; S.detailMatrixSel = null; S.matrixExtraOpen = false; S.repListOpen = false;
+  S.zoom = null; S.helpOpen = false; S.matrixSel = null; S.detailMatrixSel = null; S.matrixExtraOpen = false; S.repListOpen = false;
   tabScrollPositions.set(tabScrollKey('share'), 0);
   pushHistory();
-  render(); renderZoom();
+  render(); renderZoom(); renderHelp();
   window.scrollTo(0, 0);
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => window.scrollTo(0, 0));
 }
@@ -2107,6 +2194,34 @@ function closeZoom() {
   if (historyReady && history.state && history.state.zoomId) { history.back(); return; }
   S.zoom = null; renderZoom();
 }
+
+/* ---------------- help (「？」説明画面) ---------------- */
+function renderHelp() {
+  const el = $('#help');
+  if (!el) return;
+  if (!S.helpOpen) { el.hidden = true; el.innerHTML = ''; return; }
+  const sections = t('helpSections').map(([title, items]) =>
+    `<section class="help-sec"><h3>${esc(title)}</h3><ul>` +
+    items.map(item => `<li>${esc(item)}</li>`).join('') +
+    '</ul></section>').join('');
+  el.hidden = false;
+  el.innerHTML = `<div class="help-box" role="dialog" aria-modal="true" aria-label="${esc(t('helpTitle'))}">
+    <div class="help-head"><h2>${esc(t('helpTitle'))}</h2>` +
+    `<button class="help-close" data-action="help-close" aria-label="${esc(t('close'))}">×</button></div>
+    <div class="help-body">${sections}</div>
+    <button class="help-close-btn" data-action="help-close">${esc(t('close'))}</button>
+  </div>`;
+}
+function openHelp() {
+  if (S.helpOpen) return;
+  S.helpOpen = true;
+  pushHistory();
+  renderHelp();
+}
+function closeHelp() {
+  if (historyReady && history.state && history.state.helpOpen) { history.back(); return; }
+  S.helpOpen = false; renderHelp();
+}
 /* ---------------- render / events ---------------- */
 function render() {
   // スワイプ追従中に別の描画が割り込んだら、ステージを片付けてから描く
@@ -2188,7 +2303,7 @@ document.addEventListener('touchmove', e => {
   const dx = e.touches[0].clientX - ptrStartX;
   const dy = e.touches[0].clientY - ptrStartY;
   if (dy <= 0 || dy <= Math.abs(dx)) return; // 下方向が主でない操作は通す
-  const inner = e.target && e.target.closest ? e.target.closest('.matrix-extra-list,.rep-list') : null;
+  const inner = e.target && e.target.closest ? e.target.closest('.matrix-extra-list,.rep-list,.help-body') : null;
   if (inner && inner.scrollTop > 0) return; // 内部リストを戻すスクロールは通す
   if ((window.scrollY || document.documentElement.scrollTop || 0) <= 0) e.preventDefault();
 }, { passive: false });
@@ -2435,7 +2550,7 @@ document.addEventListener('touchstart', e => {
   if (e.touches.length !== 1 || (S.view !== 'ranking' && S.view !== 'detail') || S.zoom) return;
   if (S.view === 'detail' && !(S.snap && S.snap._byKey.has(S.deckKey))) return;
   const target = e.target;
-  if (target && target.closest && target.closest('input,select,textarea,[contenteditable="true"],.matrix-extra-list,.rep-list,.rep-toggle,#zoom,.stepper,.add-btn,.energy-pick,.build-bar,.seg')) return;
+  if (target && target.closest && target.closest('input,select,textarea,[contenteditable="true"],.matrix-extra-list,.rep-list,.rep-toggle,#zoom,#help,.stepper,.add-btn,.energy-pick,.build-bar,.seg')) return;
   const x = e.touches[0].clientX;
   if (x < 24 || x > window.innerWidth - 24) return;
   const now = Date.now();
@@ -2526,6 +2641,7 @@ document.addEventListener('click', e => {
     if (card) { S.zoom = { card }; pushHistory(); renderZoom(); return; }
   }
   if (S.zoom && e.target.closest('#zoom') && !e.target.closest('.zoom-box .card-img, .zoom-box .stepper, .zoom-close')) { closeZoom(); return; }
+  if (S.helpOpen && e.target.closest('#help') && !e.target.closest('.help-box')) { closeHelp(); return; }
   if (!actEl) return;
   const action = actEl.dataset.action;
   const deck = S.snap?._byKey.get(S.deckKey);
@@ -2533,10 +2649,12 @@ document.addEventListener('click', e => {
     case 'env': if (actEl.dataset.key && actEl.dataset.key !== S.envKey) selectEnv(actEl.dataset.key); break;
     case 'refresh': refreshData(); break;
     case 'home': goHome(); break;
+    case 'help-open': openHelp(); break;
+    case 'help-close': closeHelp(); break;
     case 'lang':
       S.lang = isEn() ? 'ja' : 'en';
       try { localStorage.setItem('lang', S.lang); } catch (e) {}
-      applyLang(); render(); renderZoom(); updateSearchCount();
+      applyLang(); render(); renderZoom(); renderHelp(); updateSearchCount();
       break;
     case 'tab': switchRankTab(actEl.dataset.key); break;
     case 'prize-toggle': {

@@ -573,3 +573,27 @@ html.page-tight .matrix-legend{font-size:10px}
 .rep-toggle{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:6px 12px;margin:0}
 .rep-toggle:active{transform:scale(.98)}
 .rep-chev{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--accent);color:var(--on-accent,#111);font-size:11px}
+
+/* 「？」説明画面 */
+.help-btn{padding:0 8px;font-size:13px}
+#help{
+  position:fixed;inset:0;z-index:110;background:rgba(5,6,9,.72);
+  display:flex;align-items:center;justify-content:center;
+  padding:16px 14px calc(16px + var(--safe-b));cursor:pointer;
+}
+#help[hidden]{display:none}
+.help-box{
+  cursor:default;width:100%;max-width:560px;max-height:86vh;max-height:86dvh;
+  display:flex;flex-direction:column;overflow:hidden;
+  background:var(--surface);color:var(--text);
+  border:1px solid var(--border);border-radius:14px;
+}
+.help-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px 10px;border-bottom:1px solid var(--border)}
+.help-head h2{font-size:16px;margin:0;min-width:0}
+.help-close{flex:none;width:32px;height:32px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);color:var(--muted);font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center}
+.help-body{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:4px 16px 8px}
+.help-sec{margin:12px 0}
+.help-sec h3{font-size:14px;margin:0 0 6px;color:var(--accent-ink)}
+.help-sec ul{margin:0;padding-left:1.2em}
+.help-sec li{font-size:13px;line-height:1.6;margin:3px 0}
+.help-close-btn{flex:none;margin:10px 16px 14px;height:40px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);color:var(--text);font-weight:700}
