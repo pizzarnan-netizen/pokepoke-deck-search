@@ -18,7 +18,7 @@ const energyByJp = Object.fromEntries(ENERGY.map(e => [e.jp, e]));
 /* ---------------- i18n (日本語 / English) ---------------- */
 const STR = {
   ja: {
-    title: 'ポケポケデッキ検索', refresh: '更新', home: 'ホームに戻る', pastEnv: '過去の環境', currentEnv: '現在の環境',
+    title: 'ポケポケデッキ検索', refresh: '更新', home: 'ホームに戻る', homeBtn: 'ホーム', pastEnv: '過去の環境', currentEnv: '現在の環境',
     last7: '直近7日', notGenerated: '（未生成）', tournaments: n => n + '大会', players: n => n + '人',
     updated: '更新', refreshedMsg: '最新データに更新しました', limitlessResults: 'Limitless大会結果', top4: 'ベスト4', entries: n => n + '件',
     tabShare: '使用率順', tabWin: '勝率順', tabExp: '期待勝率順', tabMatrix: 'マトリクス', tabPrizes: '最新入賞',
@@ -88,7 +88,7 @@ const STR = {
     qrDuplicateConfirm: name => `同じ構築の「${name}」が既に登録されています。それでも別のデッキとして登録しますか？`,
   },
   en: {
-    title: 'Poké Pocket Deck Search', refresh: 'Refresh', home: 'Back to home', pastEnv: 'Past formats', currentEnv: 'Current format',
+    title: 'Poké Pocket Deck Search', refresh: 'Refresh', home: 'Back to home', homeBtn: 'Home', pastEnv: 'Past formats', currentEnv: 'Current format',
     last7: 'Last 7 days', notGenerated: ' (not generated)', tournaments: n => n + ' tournaments', players: n => n + ' players',
     updated: 'Updated', refreshedMsg: 'Updated to the latest data', limitlessResults: 'Limitless tournament results', top4: 'Top 4', entries: n => n + ' entries',
     tabShare: 'By usage', tabWin: 'By win rate', tabExp: 'By expected WR', tabMatrix: 'Matrix', tabPrizes: 'Latest Top 4',
@@ -228,7 +228,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
-const APP_VERSION = 'v49';
+const APP_VERSION = 'v50';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
@@ -402,8 +402,8 @@ function langBtnHtml() {
 }
 function titleRowHtml() {
   return `<div class="title-row"><div class="app-title">${esc(t('title'))}</div>` +
-    `<button class="icon-btn" data-action="home" aria-label="${esc(t('home'))}" title="${esc(t('home'))}">⌂</button>` +
-    `<button class="icon-btn" data-action="refresh" aria-label="${esc(t('refresh'))}" title="${esc(t('refresh'))}">🔄</button></div>`;
+    `<button class="icon-btn" data-action="home" aria-label="${esc(t('home'))}" title="${esc(t('home'))}">${esc(t('homeBtn'))}</button>` +
+    `<button class="icon-btn" data-action="refresh" aria-label="${esc(t('refresh'))}" title="${esc(t('refresh'))}">${esc(t('refresh'))}</button></div>`;
 }
 /* ホーム（ランキングのトップ）へ一発で戻る。使用率順・検索クリア・スクロール先頭。
    履歴には新しいエントリとして積むので、戻る操作で直前の画面に戻れる。 */
