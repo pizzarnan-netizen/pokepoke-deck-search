@@ -59,7 +59,7 @@ const STR = {
     deckNamePh: 'デッキ名', save: '保存', saveToMy: 'マイページに保存',
     edit: '編集', deleteDeck: 'デッキを削除', confirmDeleteDeck: 'このデッキと戦績を削除しますか？',
     matchupTable: '相手別相性', history: '対戦履歴', noMatches: 'まだ対戦記録がありません',
-    settings: '設定', appVersion: 'バージョン', language: '言語', exportData: 'エクスポート', importData: 'インポート',
+    settings: '設定', appVersion: 'バージョン', language: '言語', darkMode: 'ダークモード', exportData: 'エクスポート', importData: 'インポート',
     importConfirm: (d, m) => `デッキ${d}件・戦績${m}件を読み込みます。現在のデータは置き換わります。よろしいですか？`,
     importFail: '読み込めませんでした。ファイルを確認してください。',
     imported: '読み込みました', needName: 'デッキ名を入れてください',
@@ -129,7 +129,7 @@ const STR = {
     deckNamePh: 'Deck name', save: 'Save', saveToMy: 'Save to My Page',
     edit: 'Edit', deleteDeck: 'Delete deck', confirmDeleteDeck: 'Delete this deck and its match records?',
     matchupTable: 'Matchups by opponent', history: 'Match history', noMatches: 'No matches recorded yet',
-    settings: 'Settings', appVersion: 'Version', language: 'Language', exportData: 'Export', importData: 'Import',
+    settings: 'Settings', appVersion: 'Version', language: 'Language', darkMode: 'Dark mode', exportData: 'Export', importData: 'Import',
     importConfirm: (d, m) => `Import ${d} decks and ${m} matches? Current data will be replaced.`,
     importFail: 'Could not import. Please check the file.',
     imported: 'Imported', needName: 'Please enter a deck name',
@@ -170,6 +170,13 @@ const ENV_EN = {
   a2b: 'Shining Revelry', a2a: 'Triumphant Light', a2: 'Space-Time Smackdown',
   a1a: 'Mythical Island', a1: 'Genetic Apex',
 };
+function initialTheme() {
+  try {
+    if (document.documentElement.dataset.theme === 'light') return 'light';
+    if (localStorage.getItem('theme') === 'light') return 'light';
+  } catch (e) {}
+  return 'dark';
+}
 function initialLang() {
   try {
     const q = new URLSearchParams(location.search).get('lang');
@@ -189,6 +196,7 @@ const S = {
   snap: null,
   loading: true,
   lang: initialLang(),
+  theme: initialTheme(),   // 'dark' | 'light'
   refreshedAt: (() => { try { return localStorage.getItem('refreshedAt'); } catch (e) { return null; } })(),
   view: 'ranking',      // 'ranking' | 'detail'
   tab: 'share',         // 'share' | 'win' | 'exp' | 'matrix' | 'prizes'
@@ -219,7 +227,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
-const APP_VERSION = 'v45';
+const APP_VERSION = 'v46';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
@@ -255,6 +263,33 @@ function restoreTabScroll() {
   }
 }
 
+/* 詳細画面（構築・入れ替え候補／相性表）のタブごとの縦スクロール位置。
+   環境×デッキ×タブで保持し、スワイプ／タップで切り替えて戻っても元の位置にする。 */
+const detailScrollPositions = new Map();
+function detailScrollKey(tab) { return (S.envKey || '') + '|' + (S.deckKey || '') + '|' + (tab || S.detailTab); }
+function saveDetailScroll() {
+  if (S.view !== 'detail' || swipeStageActive) return;
+  const key = detailScrollKey();
+  const y = window.scrollY || document.documentElement.scrollTop || 0;
+  const saved = detailScrollPositions.get(key) || 0;
+  const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  if (y < saved && maxY < saved) return; // 高さ不足で丸められた値では上書きしない
+  detailScrollPositions.set(key, y);
+}
+function restoreDetailScroll() {
+  const key = detailScrollKey();
+  const y = detailScrollPositions.get(key) || 0;
+  const apply = () => {
+    if (S.view !== 'detail' || detailScrollKey() !== key) return;
+    try { window.scrollTo({ top: y, left: 0, behavior: 'instant' }); }
+    catch (e) { window.scrollTo(0, y); }
+  };
+  apply();
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => requestAnimationFrame(apply));
+  }
+}
+
 /* ---------------- history (ブラウザ／スマホの戻る対応) ---------------- */
 let historyReady = false;
 let restoringHistory = false;
@@ -285,7 +320,7 @@ function replaceHistory() {
 }
 async function restoreHistory(st) {
   if (!st || st.app !== 'pokepoke-deck-search') return;
-  saveTabScroll();
+  saveTabScroll(); saveDetailScroll();
   restoringHistory = true;
   const envChanged = st.envKey && st.envKey !== S.envKey;
   S.envKey = st.envKey || S.envKey;
@@ -314,7 +349,9 @@ async function restoreHistory(st) {
   restoringHistory = false;
   render();
   renderZoom();
-  if (S.view === 'ranking') restoreTabScroll(); else window.scrollTo(0, 0);
+  if (S.view === 'ranking') restoreTabScroll();
+  else if (S.view === 'detail') restoreDetailScroll();
+  else window.scrollTo(0, 0);
 }
 if (typeof window !== 'undefined' && window.addEventListener) {
   window.addEventListener('popstate', e => { restoreHistory(e.state); });
@@ -369,6 +406,15 @@ function applyLang() {
   try {
     document.documentElement.lang = S.lang;
     document.title = t('title');
+  } catch (e) {}
+  applyTheme();
+}
+function applyTheme() {
+  try {
+    if (S.theme === 'light') document.documentElement.dataset.theme = 'light';
+    else delete document.documentElement.dataset.theme;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', S.theme === 'light' ? '#f3f4f6' : '#101216');
   } catch (e) {}
 }
 /* ひらがな→カタカナ変換して検索照合用に正規化 */
@@ -765,13 +811,13 @@ function prizesHtml() {
 /* ---------------- matrix ---------------- */
 function symSvg(kind, size) {
   const s = size || 18, c = s / 2;
-  const col = { dbl: '#3fb96b', circ: '#7ac74f', tri: '#c9a13b', triF: '#e07b39', cross: '#e05252' }[kind];
+  const col = { dbl: 'var(--sym-dbl)', circ: 'var(--sym-circ)', tri: 'var(--sym-tri)', triF: 'var(--sym-trif)', cross: 'var(--sym-cross)' }[kind];
   let inner = '';
-  if (kind === 'dbl') inner = `<circle cx="${c}" cy="${c}" r="${c - 1.5}" fill="none" stroke="${col}" stroke-width="2"/><circle cx="${c}" cy="${c}" r="${c * 0.45}" fill="none" stroke="${col}" stroke-width="2"/>`;
-  else if (kind === 'circ') inner = `<circle cx="${c}" cy="${c}" r="${c - 2}" fill="none" stroke="${col}" stroke-width="2.4"/>`;
-  else if (kind === 'tri') inner = `<path d="M${c} 2.5 L${s - 2.5} ${s - 3} L2.5 ${s - 3} Z" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/>`;
-  else if (kind === 'triF') inner = `<path d="M${c} 2.5 L${s - 2.5} ${s - 3} L2.5 ${s - 3} Z" fill="${col}"/>`;
-  else inner = `<path d="M4 4 L${s - 4} ${s - 4} M${s - 4} 4 L4 ${s - 4}" stroke="${col}" stroke-width="2.6" stroke-linecap="round"/>`;
+  if (kind === 'dbl') inner = `<circle cx="${c}" cy="${c}" r="${c - 1.5}" fill="none" style="stroke:${col}" stroke-width="2"/><circle cx="${c}" cy="${c}" r="${c * 0.45}" fill="none" style="stroke:${col}" stroke-width="2"/>`;
+  else if (kind === 'circ') inner = `<circle cx="${c}" cy="${c}" r="${c - 2}" fill="none" style="stroke:${col}" stroke-width="2.4"/>`;
+  else if (kind === 'tri') inner = `<path d="M${c} 2.5 L${s - 2.5} ${s - 3} L2.5 ${s - 3} Z" fill="none" style="stroke:${col}" stroke-width="2.2" stroke-linejoin="round"/>`;
+  else if (kind === 'triF') inner = `<path d="M${c} 2.5 L${s - 2.5} ${s - 3} L2.5 ${s - 3} Z" style="fill:${col}"/>`;
+  else inner = `<path d="M4 4 L${s - 4} ${s - 4} M${s - 4} 4 L4 ${s - 4}" style="stroke:${col}" stroke-width="2.6" stroke-linecap="round"/>`;
   return `<svg width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" aria-hidden="true">${inner}</svg>`;
 }
 function symFor(rate) { // rate: 0-100
@@ -1280,6 +1326,7 @@ function mypageHtml() {
     `<button class="btn" data-action="my-qr-register">${esc(t('qrRegister'))}</button></div></div>`;
   h += `<div class="section"><h2>${esc(t('settings'))}</h2><div class="my-card">
     <div class="setting-row"><span>${esc(t('language'))}</span>${langBtnHtml()}</div>
+    <div class="setting-row"><span>${esc(t('darkMode'))}</span><button class="theme-switch ${S.theme === 'dark' ? 'on' : ''}" data-action="theme" role="switch" aria-checked="${S.theme === 'dark'}" aria-label="${esc(t('darkMode'))}"><span class="knob"></span></button></div>
     <div class="setting-row"><span>${esc(t('refresh'))}<br><small class="setting-sub">${esc(t('updated'))} ${esc(fmtDateTime(S.refreshedAt || S.snap?.fetchedAt))}</small></span>
       <button class="btn setting-btn" data-action="refresh">${esc(t('refresh'))}</button></div>
     <div class="setting-row"><span>${esc(t('appVersion'))}</span><span class="setting-sub">${APP_VERSION}</span></div>
@@ -1933,7 +1980,7 @@ function render() {
   onScroll();
   // スワイプ割り込みで片付けた場合は、ランキング表示なら元の位置へ戻す
   // （タブ／環境切り替え等、呼び出し側が後から位置を決める場合はそちらが上書きする）
-  if (interruptedScroll != null && S.view === 'ranking') window.scrollTo(0, interruptedScroll);
+  if (interruptedScroll != null && (S.view === 'ranking' || S.view === 'detail')) window.scrollTo(0, interruptedScroll);
 }
 function renderDetailBody() {
   const deck = S.snap?._byKey.get(S.deckKey);
@@ -1943,7 +1990,7 @@ function renderDetailBody() {
 }
 function openDeck(key) {
   if (!S.snap?._byKey.has(key)) return;
-  saveTabScroll();
+  saveTabScroll(); saveDetailScroll();
   if (S.view === 'detail' && S.deckKey && S.deckKey !== key) S.detailStack.push(S.deckKey);
   S.view = 'detail'; S.deckKey = key; S.detailTab = 'build'; S.candQuery = ''; S.zoom = null;
   pushHistory();
@@ -1983,7 +2030,8 @@ document.addEventListener('touchmove', e => {
   if ((window.scrollY || document.documentElement.scrollTop || 0) <= 0) e.preventDefault();
 }, { passive: false });
 
-/* ランキング画面の左右スワイプでタブ切り替え（左スワイプ=次のタブ、右スワイプ=前のタブ）。
+/* ランキング画面・詳細画面の左右スワイプでタブ切り替え（左スワイプ=次のタブ、右スワイプ=前のタブ）。
+   詳細画面は「構築・入れ替え候補」と「相性表」の切り替えで、各タブのスクロール位置を保持する。
    指の横移動に画面が追従し、隣のタブが見えてくる。指を離すと移動量と速度で
    次のタブに吸い付くか元に戻る。横方向が確定してから追従を始めるので縦スクロールを
    邪魔しない（#main の touch-action:pan-y と併用）。
@@ -2000,6 +2048,16 @@ function switchRankTab(key) {
   pushHistory();
   if (S.tab === 'prizes') loadPrizes();
   render(); restoreTabScroll();
+  return true;
+}
+const DETAIL_TABS = [{ key: 'build' }, { key: 'match' }];
+function switchDetailTab(key) {
+  if (key !== 'build' && key !== 'match') return false;
+  if (S.view !== 'detail' || S.detailTab === key) return false;
+  saveDetailScroll();
+  S.detailTab = key;
+  pushHistory();
+  render(); restoreDetailScroll();
   return true;
 }
 function swipeTabDelta(dx, dy, dt) {
@@ -2021,8 +2079,16 @@ function rankingHtmlFor(tabKey) {
   S.tab = tabKey;
   try { return rankingHtml(); } finally { S.tab = prev; }
 }
-function setTabActivePreview(key) {
-  document.querySelectorAll('#topbar .tab[data-action="tab"]').forEach(el => {
+function detailHtmlFor(tabKey) {
+  const deck = S.snap?._byKey.get(S.deckKey);
+  if (!deck) return '';
+  return tabKey === 'build' ? buildHtml(deck) : matchupHtml(deck);
+}
+function swipeTabsOf(kind) { return kind === 'detail' ? DETAIL_TABS : RANK_TABS; }
+function swipeCurrentKey(state) { return state.kind === 'detail' ? S.detailTab : S.tab; }
+function setTabActivePreview(kind, key) {
+  const sel = kind === 'detail' ? '#topbar .tab[data-action="detail-tab"]' : '#topbar .tab[data-action="tab"]';
+  document.querySelectorAll(sel).forEach(el => {
     const on = el.dataset.key === key;
     el.classList.toggle('active', on);
     el.setAttribute('aria-selected', on ? 'true' : 'false');
@@ -2031,27 +2097,32 @@ function setTabActivePreview(key) {
 let swipeState = null;
 let suppressClickUntil = 0;
 function refreshSwipeNeighbor() {
-  if (!swipeState || !swipeState.neighborInner || !swipeState.neighborKey) return;
+  if (!swipeState || swipeState.kind !== 'ranking' || !swipeState.neighborInner || !swipeState.neighborKey) return;
   swipeState.neighborInner.innerHTML = rankingHtmlFor(swipeState.neighborKey);
 }
 function setSwipeNeighbor(state, dir) {
   state.dir = dir;
   if (state.neighborPane) { state.neighborPane.remove(); state.neighborPane = null; state.neighborInner = null; }
-  const idx = RANK_TABS.findIndex(tb => tb.key === S.tab);
-  const neighbor = RANK_TABS[idx + dir];
+  const tabs = swipeTabsOf(state.kind);
+  const idx = tabs.findIndex(tb => tb.key === swipeCurrentKey(state));
+  const neighbor = tabs[idx + dir];
   state.neighborKey = neighbor ? neighbor.key : null;
   if (!neighbor) return;
-  if (neighbor.key === 'prizes' && !S.prizes) loadPrizes();
+  if (state.kind === 'ranking' && neighbor.key === 'prizes' && !S.prizes) loadPrizes();
   const pane = document.createElement('div');
   pane.className = 'swipe-pane';
   pane.style.left = dir === 1 ? '100%' : '-100%';
   const inner = document.createElement('div');
   inner.className = 'swipe-pane-inner';
-  const saved = tabScrollPositions.get(tabScrollKey(neighbor.key)) || 0;
+  const saved = (state.kind === 'detail'
+    ? detailScrollPositions.get(detailScrollKey(neighbor.key))
+    : tabScrollPositions.get(tabScrollKey(neighbor.key))) || 0;
   inner.style.transform = `translate3d(0,${-saved}px,0)`;
-  inner.innerHTML = rankingHtmlFor(neighbor.key);
+  inner.innerHTML = state.kind === 'detail' ? detailHtmlFor(neighbor.key) : rankingHtmlFor(neighbor.key);
   pane.appendChild(inner);
   state.track.appendChild(pane);
+  // 構築タブが隣の時は、その他カードの検索結果もプレビューに入れる
+  if (state.kind === 'detail' && neighbor.key === 'build' && S.candQuery) renderCandResults();
   state.neighborPane = pane;
   state.neighborInner = inner;
 }
@@ -2059,7 +2130,7 @@ function buildSwipeStage(state) {
   const main = $('#main');
   const header = $('#topbar');
   // DOMを移す前に現在タブの位置を保存する（移した後は高さが崩れて位置が丸められる）
-  saveTabScroll();
+  saveTabScroll(); saveDetailScroll();
   state.originScrollY = window.scrollY || document.documentElement.scrollTop || 0;
   state.width = window.innerWidth;
   state.stageTop = header.getBoundingClientRect().bottom;
@@ -2093,7 +2164,7 @@ function buildSwipeStage(state) {
   state.neighborPane = null;
   state.neighborInner = null;
   state.displayDx = 0;
-  state.previewKey = S.tab;
+  state.previewKey = swipeCurrentKey(state);
 }
 function cleanupSwipeStage(restoreMain) {
   const state = swipeState;
@@ -2128,10 +2199,10 @@ function updateSwipeTransform(state, rawDx) {
   state.displayDx = displayDx;
   state.track.style.transform = `translate3d(${displayDx}px,0,0)`;
   const previewKey = (state.neighborKey && Math.abs(displayDx) >= state.width / 2)
-    ? state.neighborKey : S.tab;
+    ? state.neighborKey : swipeCurrentKey(state);
   if (previewKey !== state.previewKey) {
     state.previewKey = previewKey;
-    setTabActivePreview(previewKey);
+    setTabActivePreview(state.kind, previewKey);
   }
 }
 function finishSwipe(state, commitDir) {
@@ -2139,7 +2210,7 @@ function finishSwipe(state, commitDir) {
   state.stage.style.pointerEvents = 'auto'; // アニメーション中の誤タップ防止
   const commit = commitDir !== 0 && !!state.neighborKey;
   const targetX = commit ? (commitDir === 1 ? -state.width : state.width) : 0;
-  setTabActivePreview(commit ? state.neighborKey : S.tab);
+  setTabActivePreview(state.kind, commit ? state.neighborKey : swipeCurrentKey(state));
   const remaining = Math.abs(targetX - state.displayDx);
   const duration = Math.max(150, Math.min(300, remaining / state.width * 340));
   let done = false;
@@ -2152,11 +2223,14 @@ function finishSwipe(state, commitDir) {
       // switchRankTab 内の saveTabScroll はステージ表示中のため効かない。
       // 元タブの位置は buildSwipeStage で保存済みで、隣タブの位置は
       // switchRankTab が復元する。
-      const ok = switchRankTab(state.neighborKey);
+      const ok = state.kind === 'detail'
+        ? switchDetailTab(state.neighborKey)
+        : switchRankTab(state.neighborKey);
       cleanupSwipeStage(!ok);
       /* min-height 解除でページ高さが変わり、確定時の復元が丸められることがあるので
          片付け後にもう一度合わせる */
-      if (ok) restoreTabScroll();
+      if (ok && state.kind === 'detail') restoreDetailScroll();
+      else if (ok) restoreTabScroll();
       else window.scrollTo(0, state.originScrollY || 0);
     } else {
       cleanupSwipeStage(true);
@@ -2169,7 +2243,7 @@ function finishSwipe(state, commitDir) {
       [{ transform: `translate3d(${state.displayDx}px,0,0)` },
        { transform: `translate3d(${targetX}px,0,0)` }],
       { duration, easing: 'cubic-bezier(.22,.61,.36,1)', fill: 'forwards' })];
-    if (commit) {
+    if (commit && state.kind === 'ranking') {
       // 検索行の有無でヘッダー高さが変わるタブ間では、ステージ上端も合わせて動かし
       // 確定した瞬間に内容が上下に跳ねないようにする
       const hasSearch = key => key !== 'matrix' && key !== 'prizes';
@@ -2192,13 +2266,15 @@ function finishSwipe(state, commitDir) {
 document.addEventListener('touchstart', e => {
   if (swipeState && swipeState.phase === 'animating') return;
   swipeState = null;
-  if (e.touches.length !== 1 || S.view !== 'ranking' || S.zoom) return;
+  if (e.touches.length !== 1 || (S.view !== 'ranking' && S.view !== 'detail') || S.zoom) return;
+  if (S.view === 'detail' && !(S.snap && S.snap._byKey.has(S.deckKey))) return;
   const target = e.target;
-  if (target && target.closest && target.closest('input,select,textarea,[contenteditable="true"],.matrix-extra-list,#zoom')) return;
+  if (target && target.closest && target.closest('input,select,textarea,[contenteditable="true"],.matrix-extra-list,#zoom,.stepper,.add-btn,.energy-pick,.build-bar,.seg')) return;
   const x = e.touches[0].clientX;
   if (x < 24 || x > window.innerWidth - 24) return;
   const now = Date.now();
   swipeState = {
+    kind: S.view === 'detail' ? 'detail' : 'ranking',
     x, y: e.touches[0].clientY, t: now, locked: false, phase: 'tracking',
     samples: [{ x, t: now }], stage: null, committing: false,
   };
@@ -2239,8 +2315,9 @@ document.addEventListener('touchend', e => {
   const velocity = first && now > first.t ? (endX - first.x) / (now - first.t) : 0;
   const decision = swipeSnapDecision(endX - state.x, velocity, state.width);
   suppressClickUntil = now + 500;
-  const idx = RANK_TABS.findIndex(tb => tb.key === S.tab);
-  const commit = decision !== 0 && !!RANK_TABS[idx + decision] && decision === state.dir;
+  const tabs = swipeTabsOf(state.kind);
+  const idx = tabs.findIndex(tb => tb.key === swipeCurrentKey(state));
+  const commit = decision !== 0 && !!tabs[idx + decision] && decision === state.dir;
   finishSwipe(state, commit ? decision : 0);
 }, { passive: true });
 document.addEventListener('touchcancel', () => {
@@ -2252,8 +2329,9 @@ document.addEventListener('touchcancel', () => {
 window.addEventListener('resize', () => {
   if (swipeState && swipeState.stage && !swipeState.committing) {
     const originScrollY = swipeState.originScrollY || 0;
+    const kind = swipeState.kind;
     cleanupSwipeStage(true);
-    setTabActivePreview(S.tab);
+    setTabActivePreview(kind, kind === 'detail' ? S.detailTab : S.tab);
     swipeState = null;
     window.scrollTo(0, originScrollY);
   }
@@ -2264,7 +2342,7 @@ window.addEventListener('scroll', () => {
   /* 位置はスクロールのたびに保存しておく。切り替え時の保存だけに頼ると、
      保存前に描画が割り込む経路で位置が失われる。ステージ表示中・ランキング以外・
      読み込み中（骨組みで高さが崩れている）は saveTabScroll 側とここで弾く。 */
-  if (!S.loading) saveTabScroll();
+  if (!S.loading) { saveTabScroll(); saveDetailScroll(); }
   if (scrollTick) return;
   scrollTick = true;
   requestAnimationFrame(() => { scrollTick = false; onScroll(); });
@@ -2306,7 +2384,15 @@ document.addEventListener('click', e => {
       break;
     }
     case 'back': goBack(); break;
-    case 'detail-tab': if (S.detailTab !== actEl.dataset.key) { S.detailTab = actEl.dataset.key; pushHistory(); render(); window.scrollTo(0, 0); } break;
+    case 'detail-tab': switchDetailTab(actEl.dataset.key); break;
+    case 'theme': {
+      S.theme = S.theme === 'dark' ? 'light' : 'dark';
+      try { localStorage.setItem('theme', S.theme); } catch (e) {}
+      applyTheme();
+      actEl.classList.toggle('on', S.theme === 'dark');
+      actEl.setAttribute('aria-checked', String(S.theme === 'dark'));
+      break;
+    }
     case 'match-sort': if (S.matchSort !== actEl.dataset.key) { S.matchSort = actEl.dataset.key; pushHistory(); renderDetailBody(); } break;
     case 'matrix-cell':
       S.matrixSel = { row: actEl.dataset.row, col: actEl.dataset.col };

@@ -6,7 +6,7 @@
      （変わっていなければ304で済む）。
    - data/*.json: network-first（失敗時はキャッシュ）
    - カード画像（外部）: cache-first のランタイムキャッシュ */
-const CACHE_VERSION = 'v45';
+const CACHE_VERSION = 'v46';
 const STATIC_CACHE = 'pokepoke-static-' + CACHE_VERSION;
 const DATA_CACHE = 'pokepoke-data-' + CACHE_VERSION;
 const IMAGE_CACHE = 'pokepoke-images-' + CACHE_VERSION;
