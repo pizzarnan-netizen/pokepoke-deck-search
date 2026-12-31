@@ -228,7 +228,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
-const APP_VERSION = 'v61';
+const APP_VERSION = 'v62';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
@@ -1997,6 +1997,7 @@ function saveQrDeck() {
 
 
 /* ---------------- zoom ---------------- */
+const PACK_NAMES = { C2:'銀海の伝説', C1:'デュアルフュージョン', B4b:'ハイクラスパックMEGA', B4a:'ロケット団の野望', B4:'天空の支配者', B3b:'ミラクルデイズ', B3a:'進撃パラドックス', B3:'波動ビート', B2b:'シャイニングメガ', B2a:'パルデアワンダー', B2:'夢幻パレード', B1a:'紅蓮ブレイズ', B1:'メガライジング', A4b:'ハイクラスパックex', A4a:'未知なる水域', A4:'空と海の導き', A3b:'イーブイガーデン', A3a:'異次元クライシス', A3:'双天の守護者', A2b:'シャイニングハイ', A2a:'超克の光', A2:'時空の激闘', A1a:'幻想のいる島', A1:'最強の遺伝子', 'P-A':'プロモパックA', 'P-B':'プロモパックB', 'P-C':'プロモパックC' };
 function renderZoom() {
   const el = $('#zoom');
   if (!S.zoom) { el.hidden = true; el.innerHTML = ''; return; }
@@ -2008,7 +2009,7 @@ function renderZoom() {
   el.innerHTML = `<div class="zoom-box">
     ${cardImgHtml(card, '', false)}
     <div class="zoom-name">${esc(cardName(card))}</div>
-    <div class="zoom-sub">${esc(isEn() ? (card.nameJp || '') : (card.nameEn || ''))}${card.set && card.number != null ? ' ・ ' + esc(card.set) + '-' + esc(card.number) : ''}${card.adoptPct != null ? ' ・ ' + t('adopt') + ' ' + pct1(card.adoptPct) : ''}</div>
+    <div class="zoom-sub">${esc(isEn() ? (card.nameJp || '') : (card.nameEn || ''))}${card.set && card.number != null ? ' ・ ' + esc(card.set) + '-' + esc(card.number) : ''}${card.set && PACK_NAMES[card.set] ? ' ・ ' + esc(PACK_NAMES[card.set]) : ''}${card.adoptPct != null ? ' ・ ' + t('adopt') + ' ' + pct1(card.adoptPct) : ''}</div>
     ${zoomStepper}
     <br><button class="zoom-close" data-action="close-zoom">${esc(t('close'))}</button>
   </div>`;
