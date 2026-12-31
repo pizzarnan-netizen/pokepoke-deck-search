@@ -228,7 +228,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
-const APP_VERSION = 'v50';
+const APP_VERSION = 'v51';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
@@ -952,6 +952,46 @@ function matrixHtml(opts) {
     esc(t('legend')).replace('&lt;br&gt;', '<br>') +
     (extraMy ? esc(t('myMatrixNote')).replace('&lt;br&gt;', '<br>') : '') + '</div>';
   return h;
+}
+
+/* 合算勝率％の見切れ対策。端末のフォント差・文字拡大で実際に溢れる表だけ
+   .total-tight で列を少し広げ文字を詰める。収まっている端末は通常表示のまま。
+   リサイズ時は一度戻して測り直すので、広くなれば通常表示に戻る。 */
+function fitMatrixTotals(root) {
+  const scope = root && root.querySelectorAll ? root : document;
+  const tables = [];
+  if (scope.matches && scope.matches('table.matrix')) tables.push(scope);
+  scope.querySelectorAll('table.matrix').forEach(tb => tables.push(tb));
+  for (const table of tables) {
+    if (!table.isConnected) continue;
+    table.classList.remove('total-tight');
+    let overflow = false;
+    for (const pct of table.querySelectorAll('.total-cell .pct')) {
+      const cell = pct.closest('.total-cell');
+      if (!cell) continue;
+      const cs = getComputedStyle(cell);
+      const inner = cell.clientWidth - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.paddingRight || 0);
+      if (!(inner > 0)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(pct);
+      const textWidth = range.getBoundingClientRect().width;
+      if (textWidth > inner + 0.25) { overflow = true; break; }
+    }
+    if (overflow) table.classList.add('total-tight');
+  }
+}
+if (typeof MutationObserver !== 'undefined' && document.body) {
+  new MutationObserver(mutations => {
+    for (const m of mutations) {
+      for (const node of m.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        if ((node.matches && node.matches('table.matrix')) ||
+            (node.querySelector && node.querySelector('table.matrix'))) {
+          fitMatrixTotals(node);
+        }
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
 }
 
 /* ---------------- detail: build editor ---------------- */
@@ -2353,6 +2393,7 @@ document.addEventListener('touchcancel', () => {
   else swipeState = null;
 }, { passive: true });
 window.addEventListener('resize', () => {
+  fitMatrixTotals(document);
   if (swipeState && swipeState.stage && !swipeState.committing) {
     const originScrollY = swipeState.originScrollY || 0;
     const kind = swipeState.kind;

@@ -288,11 +288,19 @@ table.matrix{border-collapse:separate;border-spacing:0;width:100%;table-layout:f
 .matrix .cell.few .sym,.matrix .cell.few .pct{opacity:.5}
 .matrix .cell.self{background:var(--bg);color:var(--muted);cursor:default}
 .matrix .cell.sel{outline:2px solid var(--accent);outline-offset:-2px}
-/* 合算勝率は「46.6%」が右端で切れないよう、狭い幅でも列幅と余白を確保する
-   （430px以上は従来の36px・11pxのまま） */
+/* 合算勝率の通常表示は従来通り。フォント差・文字拡大で「46.6%」が実際に
+   溢れる端末だけ、JSの実測で .total-tight が付き、列を少し広げて文字を詰める。
+   見切れていない端末の見え方は変えない。 */
 .matrix .total-head{color:var(--muted);vertical-align:bottom;padding-bottom:4px;width:clamp(34px,9.5vw,36px);font-size:9px}
 .matrix .total-cell{background:var(--surface2);font-weight:700;padding:0 2px;overflow:hidden}
 .matrix .total-cell .pct{color:var(--text);font-size:clamp(8.5px,2.6vw,11px);letter-spacing:-.02em}
+.matrix.total-tight .total-head{width:clamp(38px,10.5vw,40px)}
+.matrix.total-tight .total-cell{padding:0 1px}
+.matrix.total-tight .total-cell .pct{
+  font-size:clamp(8px,2.35vw,10px);letter-spacing:-.04em;
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+  transform:scaleX(.94);transform-origin:center;
+}
 .matrix-legend{color:var(--muted);font-size:11px;padding:2px 2px 14px;line-height:1.7}
 .matrix-legend .sym{display:inline-flex;vertical-align:-3px;margin:0 1px 0 8px}
 .matrix-legend .sym:first-child{margin-left:0}
