@@ -228,7 +228,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
-const APP_VERSION = 'v56';
+const APP_VERSION = 'v57';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
@@ -1094,18 +1094,16 @@ function buildHtml(deck) {
 }
 function buildBarHtml(deck, build) {
   const total = buildTotal(build);
-  const pct = Math.min(100, (total / 20) * 100);
-  const cls = total === 20 ? 'full' : total > 20 ? 'over' : '';
+  const cls = total === 20 ? 'full' : total > 20 ? 'over' : 'under';
   const canQr = total === 20 && build.energy.size >= 1 && build.energy.size <= 3;
-  let h = `<div class="build-bar"><div class="row1">
-    <div class="build-total"><span class="${total > 20 ? 'over' : ''}">${total}</span> / ${esc(t('cardsCount')(20))}</div>
-    <div class="progress"><i class="${cls}" style="width:${pct}%"></i></div>
-  </div><div class="energy-pick" role="group" aria-label="${esc(t('energyPick'))}">`;
+  let h = `<div class="build-bar"><div class="energy-row">
+    <div class="build-total"><span class="${cls}">${total}</span> / ${esc(t('cardsCount')(20))}</div>
+    <div class="energy-pick" role="group" aria-label="${esc(t('energyPick'))}">`;
   for (const e of ENERGY) {
     h += `<button class="${build.energy.has(e.jp) ? 'on' : ''}" data-action="energy" data-jp="${e.jp}" aria-pressed="${build.energy.has(e.jp)}">
       <img src="assets/energy-${e.file}.png" alt="">${esc(isEn() ? e.en : e.jp)}</button>`;
   }
-  h += `</div><div class="build-actions three">
+  h += `</div></div><div class="build-actions three">
     <button class="btn" data-action="reset-build">${esc(t('reset'))}</button>
     <button class="btn" data-action="save-to-my">${esc(t('saveToMy'))}</button>
     <button class="btn primary" data-action="make-qr" ${canQr ? '' : 'disabled'}>${esc(t('makeQr'))}</button>
@@ -1533,17 +1531,15 @@ function myEditGridHtml() {
 }
 function myEditBarHtml() {
   const total = myEditTotal();
-  const pct = Math.min(100, (total / 20) * 100);
-  const cls = total === 20 ? 'full' : total > 20 ? 'over' : '';
-  let h = `<div class="build-bar"><div class="row1">
-    <div class="build-total"><span class="${total > 20 ? 'over' : ''}">${total}</span> / ${esc(t('cardsCount')(20))}</div>
-    <div class="progress"><i class="${cls}" style="width:${pct}%"></i></div></div>
+  const cls = total === 20 ? 'full' : total > 20 ? 'over' : 'under';
+  let h = `<div class="build-bar"><div class="energy-row">
+    <div class="build-total"><span class="${cls}">${total}</span> / ${esc(t('cardsCount')(20))}</div>
     <div class="energy-pick" role="group" aria-label="${esc(t('energyPick'))}">`;
   for (const e of ENERGY) {
     h += `<button class="${S.myEdit.energy.has(e.jp) ? 'on' : ''}" data-action="my-energy" data-jp="${e.jp}" aria-pressed="${S.myEdit.energy.has(e.jp)}">
       <img src="assets/energy-${e.file}.png" alt="">${esc(isEn() ? e.en : e.jp)}</button>`;
   }
-  h += `</div><div class="build-actions">
+  h += `</div></div><div class="build-actions">
     <button class="btn primary" data-action="my-editor-save">${esc(t('save'))}</button>
   </div></div>`;
   return h;

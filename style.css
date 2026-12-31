@@ -513,3 +513,17 @@ html.page-tight .matrix-legend{font-size:10px}
 
 /* カード名は1行に収めて行の高さを揃える */
 .grid-card .cname{height:1.3em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 枚数表示をエネルギー行の左端に置き、バーを消して詰める */
+.build-bar{padding:8px clamp(8px,3vw,12px)}
+.energy-row{display:flex;align-items:center;gap:6px}
+.energy-row .build-total{flex:none;font-size:15px}
+.build-total .under{color:var(--accent-ink)}
+.build-total .full{color:var(--good)}
+.build-total .over{color:var(--bad)}
+.energy-row .energy-pick{flex:1;margin-top:0}
+.energy-pick button img{width:clamp(18px,5.6vw,24px)}
+.energy-pick button{font-size:9px;padding:2px 0;gap:1px}
+.build-actions{margin-top:8px}
+/* 代表構築の説明を小さく詰める */
+.rep-meta{font-size:11px;line-height:1.35;margin-bottom:6px}
