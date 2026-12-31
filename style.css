@@ -498,3 +498,15 @@ html.page-tight .icon-btn{padding:0 6px;font-size:11px}
 html.page-tight .deck-row{gap:3px;padding-left:2px;padding-right:2px}
 html.page-tight .matrix .corner{width:clamp(42px,12vw,50px)}
 html.page-tight .matrix-legend{font-size:10px}
+
+/* ＋−ボタンをカード枠内の下部に重ねる */
+.card-wrap{position:relative}
+.card-wrap .stepper{
+  position:absolute;left:3px;right:3px;bottom:3px;margin:0;gap:2px;
+  background:rgba(10,12,16,.72);border-radius:8px;padding:2px;
+}
+.card-wrap .stepper button{
+  flex:1 1 0;aspect-ratio:auto;height:24px;background:rgba(255,255,255,.14);
+  border-color:rgba(255,255,255,.25);color:#fff;font-size:15px;border-radius:6px;
+}
+.card-wrap .stepper .cnt{color:#fff;min-width:14px;font-size:13px}

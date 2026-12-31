@@ -228,7 +228,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
-const APP_VERSION = 'v54';
+const APP_VERSION = 'v55';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
@@ -1082,9 +1082,9 @@ function buildHtml(deck) {
   h += '<div class="card-grid">';
   for (const id of build.order) {
     const { card, count } = build.cards.get(id);
-    h += `<div class="grid-card ${count === 0 ? 'zero' : ''}">${cardImgHtml(card, '', true)}
+    h += `<div class="grid-card ${count === 0 ? 'zero' : ''}"><div class="card-wrap">${cardImgHtml(card, '', true)}${stepperHtml(deck, card)}</div>
       <div class="cname">${esc(cardName(card))}</div>
-      ${adoptLine(card)}${stepperHtml(deck, card)}</div>`;
+      ${adoptLine(card)}</div>`;
   }
   h += '</div>';
   h += buildBarHtml(deck, build);
@@ -1526,8 +1526,8 @@ function myEditGridHtml() {
   for (const id of S.myEdit.order) {
     const { card, count } = S.myEdit.cards.get(id);
     if (!count && !card._keep) continue;
-    h += `<div class="grid-card ${count === 0 ? 'zero' : ''}">${cardImgHtml(card, '', true)}
-      <div class="cname">${esc(cardName(card))}</div>${myStepperHtml(card)}</div>`;
+    h += `<div class="grid-card ${count === 0 ? 'zero' : ''}"><div class="card-wrap">${cardImgHtml(card, '', true)}${myStepperHtml(card)}</div>
+      <div class="cname">${esc(cardName(card))}</div></div>`;
   }
   return h + '</div>';
 }
