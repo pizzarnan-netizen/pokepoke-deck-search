@@ -29,14 +29,14 @@ html[data-theme="light"]{
   --danger-text:#b32626; --danger-border:#e0a3a3; --error-text:#b32626;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{color-scheme:dark;overscroll-behavior-y:none;overflow-anchor:none;overflow-x:clip}
+html{color-scheme:dark;overscroll-behavior-y:none;overflow-anchor:none;overflow-x:hidden;overflow-x:clip;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{
   margin:0;background:var(--bg);color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
   font-size:15px;line-height:1.45;
   padding-bottom:calc(var(--safe-b) + 16px);
   overscroll-behavior-y:none; /* 下に引っ張って更新を無効化（更新はマイページのボタン） */
-  overflow-x:clip;max-width:100%
+  overflow-x:hidden;overflow-x:clip;max-width:100%
 }
 button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;padding:0}
 input,select{font:inherit;color:var(--text)}
