@@ -510,3 +510,6 @@ html.page-tight .matrix-legend{font-size:10px}
   border-color:rgba(255,255,255,.25);color:#fff;font-size:15px;border-radius:6px;
 }
 .card-wrap .stepper .cnt{color:#fff;min-width:14px;font-size:13px}
+
+/* カード名は1行に収めて行の高さを揃える */
+.grid-card .cname{height:1.3em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
