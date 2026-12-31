@@ -132,6 +132,11 @@ const STR = {
         'デッキと戦績はこの端末内に保存されています',
         '機種変更の前にエクスポートしてください',
       ]],
+      ['ホーム画面への追加', [
+        'iPhone（Safari）: 共有ボタン →「ホーム画面に追加」',
+        'Android（Chrome）: メニュー（︙）→「ホーム画面に追加」',
+        'ホーム画面から開くと、アプリのように使えます',
+      ]],
     ],
   },
   en: {
@@ -249,6 +254,11 @@ const STR = {
         'Your decks and records are stored on this device',
         'Export before changing devices',
       ]],
+      ['Add to Home Screen', [
+        'iPhone (Safari): Share button → "Add to Home Screen"',
+        'Android (Chrome): Menu (︙) → "Add to Home screen"',
+        'Opening from the home screen works like an app',
+      ]],
     ],
   },
 };
@@ -326,7 +336,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
-const APP_VERSION = 'v66';
+const APP_VERSION = 'v67';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
