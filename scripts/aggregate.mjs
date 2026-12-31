@@ -348,6 +348,15 @@ async function fetchTournaments() {
   return list;
 }
 
+// 大会ページURL。APIの大会オブジェクトには id だけが入っており、
+// https://play.limitlesstcg.com/tournament/{id} が大会詳細へリダイレクトされる
+// （実在の大会IDで確認済み）。id が無い場合は null（フロントはリンクなし表示）。
+function tournamentUrl(tournament) {
+  return tournament?.id
+    ? `https://play.limitlesstcg.com/tournament/${encodeURIComponent(tournament.id)}`
+    : null;
+}
+
 async function fetchTournamentDetail(ctx, tournament, kind) {
   // kind: 'standings' | 'pairings'
   if (ctx.cacheDir) {
@@ -643,6 +652,7 @@ function buildDeckStats(ctx, g, totalPlayers) {
         return card;
       }),
       tournament: entry.tournament.name,
+      tournamentUrl: tournamentUrl(entry.tournament),
       date: String(entry.tournament.date).slice(0, 10),
       placing: entry.placing,
       players: entry.tournament.players,
@@ -665,6 +675,7 @@ function buildDeckStats(ctx, g, totalPlayers) {
     })),
     player: repEntry.player,
     tournament: repEntry.tournament.name,
+    tournamentUrl: tournamentUrl(repEntry.tournament),
     date: String(repEntry.tournament.date).slice(0, 10),
     placing: repEntry.placing,
     players: repEntry.tournament.players,

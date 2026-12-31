@@ -92,6 +92,12 @@ const STR = {
     qrPreview: '読み取ったデッキ', qrDeckName: 'QRデッキ',
     qrDuplicate: name => `同じ構築の「${name}」が既に登録されています。`,
     qrDuplicateConfirm: name => `同じ構築の「${name}」が既に登録されています。それでも別のデッキとして登録しますか？`,
+    counterSearch: '対策検索', counterTitle: '対策検索',
+    counterNote: '勝ちたい相手デッキを1〜3個選んでください',
+    counterPickPh: '相手デッキを検索（ひらがな可）', counterSelected: '選択中の相手',
+    counterPrompt: '相手を選ぶと、その相手に強いデッキを勝率順に表示します。',
+    counterAvg: '平均勝率', counterNoData: 'データなし',
+    counterRemove: name => `「${name}」を外す`,
     helpLabel: 'データと用語の説明', helpTitle: 'データと用語の説明',
     helpSections: [
       ['データについて', [
@@ -127,6 +133,12 @@ const STR = {
         '◎65%以上、○55%以上65%未満、△45%以上55%未満、▲35%以上45%未満、×35%未満',
         '10戦未満は斜線＋破線で表示されます',
         '右端は合算勝率です',
+      ]],
+      ['対策検索', [
+        'ランキングの検索欄横の「対策検索」から、勝ちたい相手デッキを1〜3個選べます',
+        '選んだ相手全員への勝率が高い順にデッキを並べます。平均勝率は合計の勝ち÷（勝ち＋負け）で、引き分けは除きます',
+        '並び順は試合数が少ない対面が上位に来すぎないよう、1勝1敗分を足して調整しています',
+        '10戦未満の対面は参考値として薄く表示します。選んだ相手自身（ミラー）は結果から除きます',
       ]],
       ['マイページ', [
         'デッキと戦績はこの端末内に保存されています',
@@ -214,6 +226,12 @@ const STR = {
     qrPreview: 'Scanned deck', qrDeckName: 'QR deck',
     qrDuplicate: name => `A deck with the same build, "${name}", is already registered.`,
     qrDuplicateConfirm: name => `A deck with the same build, "${name}", is already registered. Register it as a separate deck anyway?`,
+    counterSearch: 'Counters', counterTitle: 'Counter search',
+    counterNote: 'Choose 1–3 opponent decks you want to beat',
+    counterPickPh: 'Search opponent decks', counterSelected: 'Selected opponents',
+    counterPrompt: 'Choose opponents to see the decks with the best win rates against them.',
+    counterAvg: 'Avg. WR', counterNoData: 'No data',
+    counterRemove: name => `Remove "${name}"`,
     helpLabel: 'About the data & terms', helpTitle: 'About the data & terms',
     helpSections: [
       ['About the data', [
@@ -249,6 +267,12 @@ const STR = {
         '◎ 65%+, ○ 55% to under 65%, △ 45% to under 55%, ▲ 35% to under 45%, × under 35%',
         'Under 10 games shown hatched with a dashed border',
         'The rightmost column is the total win rate',
+      ]],
+      ['Counter search', [
+        'Tap "Counters" next to the ranking search box and choose 1–3 opponent decks you want to beat',
+        'Decks are ranked by win rate against all selected opponents. Average win rate is total wins ÷ (wins + losses), excluding draws',
+        'Ranking adds one win and one loss so matchups with very few games do not rise too high',
+        'Matchups under 10 games are shown faded as reference values. The selected opponents themselves (mirrors) are excluded from the results',
       ]],
       ['My Page', [
         'Your decks and records are stored on this device',
@@ -322,6 +346,9 @@ const S = {
   matrixExtraOpen: false,
   zoom: null,           // {card}
   helpOpen: false,      // 「？」説明画面が開いているか
+  counterOpen: false,   // 対策検索モーダルが開いているか
+  counterTargets: [],   // 対策検索で選んだ相手デッキkey（最大3）
+  counterQuery: '',
   prizes: null,         // data/latest-prizes.json
   prizesLoading: false,
   prizesError: false,
@@ -336,7 +363,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
-const APP_VERSION = 'v68';
+const APP_VERSION = 'v69';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
@@ -414,6 +441,7 @@ function navState() {
     matrixExtra: S.matrixExtra, myDeckId: S.myDeckId,
     zoomId: S.zoom ? cardId(S.zoom.card) : null,
     helpOpen: !!S.helpOpen,
+    counterOpen: !!S.counterOpen, counterTargets: [...S.counterTargets],
   };
 }
 function pushHistory() {
@@ -446,6 +474,9 @@ async function restoreHistory(st) {
   S.matrixSel = null; S.detailMatrixSel = null; S.matrixExtraOpen = false; S.candQuery = ''; S.repListOpen = false;
   S.zoom = (st.zoomId && cardRegistry.get(st.zoomId)) ? { card: cardRegistry.get(st.zoomId) } : null;
   S.helpOpen = !!st.helpOpen;
+  S.counterOpen = !!st.counterOpen;
+  S.counterTargets = Array.isArray(st.counterTargets) ? st.counterTargets.slice(0, 3) : [];
+  S.counterQuery = '';
   if (envChanged || !S.snap) {
     S.loading = true; render();
     const snap = S.envKey ? await loadSnapshot(S.envKey, false) : null;
@@ -461,6 +492,7 @@ async function restoreHistory(st) {
   render();
   renderZoom();
   renderHelp();
+  renderCounter();
   if (S.view === 'ranking') restoreTabScroll();
   else if (S.view === 'detail') restoreDetailScroll();
   else window.scrollTo(0, 0);
@@ -524,10 +556,10 @@ function goHome() {
   saveTabScroll(); saveDetailScroll();
   S.view = 'ranking'; S.tab = 'share'; S.query = '';
   S.deckKey = null; S.detailStack = []; S.detailTab = 'build';
-  S.zoom = null; S.helpOpen = false; S.matrixSel = null; S.detailMatrixSel = null; S.matrixExtraOpen = false; S.repListOpen = false;
+  S.zoom = null; S.helpOpen = false; S.counterOpen = false; S.matrixSel = null; S.detailMatrixSel = null; S.matrixExtraOpen = false; S.repListOpen = false;
   tabScrollPositions.set(tabScrollKey('share'), 0);
   pushHistory();
-  render(); renderZoom(); renderHelp();
+  render(); renderZoom(); renderHelp(); renderCounter();
   window.scrollTo(0, 0);
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => window.scrollTo(0, 0));
 }
@@ -670,8 +702,9 @@ async function selectEnv(envKey, force) {
   saveTabScroll();
   S.envKey = envKey;
   S.view = 'ranking'; S.deckKey = null; S.detailStack = []; S.matrixSel = null; S.zoom = null; S.repListOpen = false;
+  S.counterOpen = false; S.counterTargets = []; S.counterQuery = '';
   pushHistory();
-  S.loading = true; render(); restoreTabScroll();
+  S.loading = true; render(); renderCounter(); restoreTabScroll();
   const snap = await loadSnapshot(envKey, force);
   if (S.envKey !== envKey) return;
   S.snap = (snap && snap !== 'unavailable') ? snap : null;
@@ -856,7 +889,7 @@ function headerHtml() {
     h += `<div class="search-row"><div class="search-box">
       <input id="deck-search" type="search" placeholder="${esc(t('deckSearchPh'))}" value="${esc(S.query)}" autocomplete="off">
       ${S.query ? `<button class="search-clear" data-action="clear-query" aria-label="${esc(t('clearSearch'))}">×</button>` : ''}
-    </div><div class="search-count" id="search-count"></div></div>`;
+    </div><button class="counter-btn" data-action="counter-open" ${S.snap ? '' : 'disabled'}>${esc(t('counterSearch'))}</button><div class="search-count" id="search-count"></div></div>`;
   }
   return h;
 }
@@ -1259,12 +1292,18 @@ function buildHtml(deck) {
   let h = `<div class="section"><h2><button class="rep-toggle" data-action="rep-toggle" aria-expanded="${S.repListOpen}" aria-label="${esc(t('repListLabel'))}">${esc(t('repBuild'))}<span class="rep-chev ${S.repListOpen ? 'open' : ''}" aria-hidden="true">▼</span></button></h2>`;
   h += repListHtml(deck);
   if (rep.tournament) {
-    h += `<div class="rep-meta">${esc(rep.tournament)}${rep.date ? ' (' + esc(rep.date) + ')' : ''} ` +
+    const metaText = `${rep.tournament}${rep.date ? ' (' + rep.date + ')' : ''} ` +
       `${rep.placing != null ? t('rank')(rep.placing) : ''}${rep.players ? ' / ' + t('players')(rep.players) : ''}` +
-      `${rep.player ? ' ・ ' + esc(rep.player) : ''}` +
+      `${rep.player ? ' ・ ' + rep.player : ''}` +
       `${rep.wins != null ? ' ・ ' + t('record')(rep.wins, rep.losses, rep.ties || 0) : ''}` +
-      `${rep.winPct != null ? ' ・ ' + esc(t('buildWin')) + ' ' + pct1(rep.winPct) : ''}` +
-      `${rep.lists != null && rep.prize != null ? '（' + esc(t('listsPrize')(rep.lists, rep.prize)) + '）' : ''}</div>`;
+      `${rep.winPct != null ? ' ・ ' + t('buildWin') + ' ' + pct1(rep.winPct) : ''}` +
+      `${rep.lists != null && rep.prize != null ? '（' + t('listsPrize')(rep.lists, rep.prize) + '）' : ''}`;
+    // 集計データに大会URLがある時だけリンクにする（古いデータでは通常表示）
+    const tournamentUrl = /^https:\/\/play\.limitlesstcg\.com\/tournament\/[A-Za-z0-9_-]+$/.test(rep.tournamentUrl || '')
+      ? rep.tournamentUrl : '';
+    h += `<div class="rep-meta">${tournamentUrl
+      ? `<a class="rep-meta-link" href="${esc(tournamentUrl)}" target="_blank" rel="noopener">${esc(metaText)}</a>`
+      : esc(metaText)}</div>`;
   }
   h += '<div class="card-grid">';
   for (const id of build.order) {
@@ -2233,6 +2272,109 @@ function closeHelp() {
   if (historyReady && history.state && history.state.helpOpen) { history.back(); return; }
   S.helpOpen = false; renderHelp();
 }
+
+/* ---------------- 対策検索 ----------------
+   相手デッキを1〜3個選び、選んだ相手全員への勝率が高い順にデッキを並べる。
+   平均勝率は合計の勝ち÷（勝ち＋負け）（引き分けは除く。相性表・マトリクスと同じ）。
+   並び順は試合数が少ない対面が上位に来すぎないよう、1勝1敗分を足して調整する
+   （環境期待勝率の対面勝率と同じ考え方）。選んだ相手自身（ミラー）は結果から除く。 */
+function counterTargetDecks() {
+  if (!S.snap) return [];
+  return S.counterTargets.map(k => S.snap._byKey.get(k)).filter(Boolean);
+}
+function counterPickListHtml() {
+  if (!S.snap) return '';
+  const q = normalizeSearch(S.counterQuery);
+  const decks = [...(S.snap._sorted.share || [])].filter(deck => {
+    if (!q) return true;
+    const hay = [deck.nameJp, deck.nameEn, ...(deck.face || []).flatMap(c => [c.nameJp, c.nameEn])]
+      .map(normalizeSearch).join('|');
+    return hay.includes(q);
+  });
+  if (!decks.length) return `<div class="note">${esc(t('noDecks'))}</div>`;
+  return decks.map(deck => {
+    const sel = S.counterTargets.includes(deck.key);
+    const disabled = !sel && S.counterTargets.length >= 3;
+    return `<button class="matrix-extra-row counter-pick-row ${sel ? 'sel' : ''}" data-action="counter-toggle" data-key="${esc(deck.key)}" aria-pressed="${sel}" ${disabled ? 'disabled' : ''}>${faceHtml(deck, false)}<span class="nm">${esc(deckName(deck))}</span><span class="sh">${esc(t('share'))} ${pct1(deck.sharePct)}</span><span class="counter-check" aria-hidden="true">${sel ? '✓' : ''}</span></button>`;
+  }).join('');
+}
+function counterResultsHtml() {
+  const targets = counterTargetDecks();
+  if (!targets.length) return `<div class="note counter-prompt">${esc(t('counterPrompt'))}</div>`;
+  const targetKeys = new Set(targets.map(d => d.key));
+  const rows = [];
+  for (const deck of S.snap.decks || []) {
+    if (targetKeys.has(deck.key)) continue; // ミラー（選んだ相手自身）は除く
+    let w = 0, l = 0, d = 0;
+    const parts = targets.map(opp => {
+      const m = deck._match ? deck._match.get(opp.key) : null;
+      const games = m ? gamesOf(m) : 0;
+      if (m) { w += m.w || 0; l += m.l || 0; d += m.d || 0; }
+      return { opp, m, games, rate: m ? winRateOf(m) : null };
+    });
+    const decisive = w + l;
+    rows.push({
+      deck, parts, w, l, d, games: w + l + d,
+      avg: decisive ? (w / decisive) * 100 : null,
+      score: (w + 1) / (decisive + 2),
+    });
+  }
+  rows.sort((a, b) => b.score - a.score || b.games - a.games || (b.deck.sharePct || 0) - (a.deck.sharePct || 0));
+  if (!rows.length) return `<div class="note">${esc(t('noDecks'))}</div>`;
+  return rows.map(({ deck, parts, w, l, d, games, avg }, i) => {
+    const breakdown = parts.map(({ opp, games: g, rate }) =>
+      `<span class="counter-vs ${g < 10 ? 'few' : ''}">vs ${esc(deckName(opp))} <b>${rate == null ? esc(t('counterNoData')) : pct1(rate)}</b>・${esc(t('games')(g))}${g < 10 ? ` <span class="badge-ref">${esc(t('ref'))}</span>` : ''}</span>`
+    ).join('');
+    return `<button class="deck-row counter-result" data-action="open-deck" data-key="${esc(deck.key)}">
+      <span class="counter-rank ${i < 3 ? 'top' : ''}">${i + 1}</span>
+      ${faceHtml(deck, false)}
+      ${energyColHtml(deck)}
+      <span class="deck-main">
+        <span class="deck-name">${esc(deckName(deck))}</span>
+        <span class="deck-sub"><span>${esc(t('share'))} <b>${pct1(deck.sharePct)}</b></span><span>${esc(t('players')(num(deck.count)))}</span></span>
+        <span class="counter-breakdown">${breakdown}</span>
+      </span>
+      <span class="win-cell">
+        <span class="win-head">${games < 10 ? `<span class="badge-ref">${esc(t('ref'))}</span>` : ''}<span class="win-pct">${pct1(avg)}</span></span>
+        ${winBarHtml(avg ?? 0)}
+        <span class="win-record">${esc(t('counterAvg'))}・${esc(t('record')(w, l, d))}</span>
+      </span>
+    </button>`;
+  }).join('');
+}
+function renderCounter() {
+  const el = $('#counter');
+  if (!el) return;
+  if (!S.counterOpen || !S.snap) { el.hidden = true; el.innerHTML = ''; return; }
+  const targets = counterTargetDecks();
+  const chips = targets.length
+    ? targets.map(deck => `<span class="counter-chip">${faceHtml(deck, false)}<span class="nm">${esc(deckName(deck))}</span><button data-action="counter-toggle" data-key="${esc(deck.key)}" aria-label="${esc(t('counterRemove')(deckName(deck)))}">×</button></span>`).join('')
+    : `<span class="counter-chip-none">${esc(t('none'))}</span>`;
+  el.hidden = false;
+  el.innerHTML = `<div class="help-box counter-box" role="dialog" aria-modal="true" aria-label="${esc(t('counterTitle'))}">
+    <div class="help-head"><h2>${esc(t('counterTitle'))}</h2>` +
+    `<button class="help-close" data-action="counter-close" aria-label="${esc(t('close'))}">×</button></div>
+    <div class="help-body counter-body">
+      <div class="counter-note">${esc(t('counterNote'))}</div>
+      <div class="counter-selected-label">${esc(t('counterSelected'))}（${targets.length}/3）</div>
+      <div class="counter-chips">${chips}</div>
+      <div class="search-box counter-search"><input id="counter-search" type="search" placeholder="${esc(t('counterPickPh'))}" value="${esc(S.counterQuery)}" autocomplete="off"></div>
+      <div class="counter-pick-list" id="counter-pick-list">${counterPickListHtml()}</div>
+      <div class="counter-results">${counterResultsHtml()}</div>
+    </div>
+    <button class="help-close-btn" data-action="counter-close">${esc(t('close'))}</button>
+  </div>`;
+}
+function openCounter() {
+  if (!S.snap || S.counterOpen) return;
+  S.counterOpen = true;
+  pushHistory();
+  renderCounter();
+}
+function closeCounter() {
+  if (historyReady && history.state && history.state.counterOpen) { history.back(); return; }
+  S.counterOpen = false; renderCounter();
+}
 /* ---------------- render / events ---------------- */
 function render() {
   // スワイプ追従中に別の描画が割り込んだら、ステージを片付けてから描く
@@ -2282,8 +2424,9 @@ function openDeck(key) {
   saveTabScroll(); saveDetailScroll();
   if (S.view === 'detail' && S.deckKey && S.deckKey !== key) S.detailStack.push(S.deckKey);
   S.view = 'detail'; S.deckKey = key; S.detailTab = 'build'; S.candQuery = ''; S.zoom = null; S.detailMatrixSel = null; S.repListOpen = false;
+  S.counterOpen = false;
   pushHistory();
-  render();
+  render(); renderCounter();
   window.scrollTo(0, 0);
 }
 function goBack() {
@@ -2314,7 +2457,7 @@ document.addEventListener('touchmove', e => {
   const dx = e.touches[0].clientX - ptrStartX;
   const dy = e.touches[0].clientY - ptrStartY;
   if (dy <= 0 || dy <= Math.abs(dx)) return; // 下方向が主でない操作は通す
-  const inner = e.target && e.target.closest ? e.target.closest('.matrix-extra-list,.rep-list,.help-body') : null;
+  const inner = e.target && e.target.closest ? e.target.closest('.matrix-extra-list,.rep-list,.help-body,.counter-pick-list') : null;
   if (inner && inner.scrollTop > 0) return; // 内部リストを戻すスクロールは通す
   if ((window.scrollY || document.documentElement.scrollTop || 0) <= 0) e.preventDefault();
 }, { passive: false });
@@ -2558,10 +2701,10 @@ function finishSwipe(state, commitDir) {
 document.addEventListener('touchstart', e => {
   if (swipeState && swipeState.phase === 'animating') return;
   swipeState = null;
-  if (e.touches.length !== 1 || (S.view !== 'ranking' && S.view !== 'detail') || S.zoom) return;
+  if (e.touches.length !== 1 || (S.view !== 'ranking' && S.view !== 'detail') || S.zoom || S.helpOpen || S.counterOpen) return;
   if (S.view === 'detail' && !(S.snap && S.snap._byKey.has(S.deckKey))) return;
   const target = e.target;
-  if (target && target.closest && target.closest('input,select,textarea,[contenteditable="true"],.matrix-extra-list,.rep-list,.rep-toggle,#zoom,#help,.stepper,.add-btn,.energy-pick,.build-bar,.seg')) return;
+  if (target && target.closest && target.closest('input,select,textarea,[contenteditable="true"],.matrix-extra-list,.rep-list,.rep-toggle,#zoom,#help,#counter,.stepper,.add-btn,.energy-pick,.build-bar,.seg')) return;
   const x = e.touches[0].clientX;
   if (x < 24 || x > window.innerWidth - 24) return;
   const now = Date.now();
@@ -2653,6 +2796,7 @@ document.addEventListener('click', e => {
   }
   if (S.zoom && e.target.closest('#zoom') && !e.target.closest('.zoom-box .card-img, .zoom-box .stepper, .zoom-close')) { closeZoom(); return; }
   if (S.helpOpen && e.target.closest('#help') && !e.target.closest('.help-box')) { closeHelp(); return; }
+  if (S.counterOpen && e.target.closest('#counter') && !e.target.closest('.counter-box')) { closeCounter(); return; }
   if (!actEl) return;
   const action = actEl.dataset.action;
   const deck = S.snap?._byKey.get(S.deckKey);
@@ -2662,10 +2806,21 @@ document.addEventListener('click', e => {
     case 'home': goHome(); break;
     case 'help-open': openHelp(); break;
     case 'help-close': closeHelp(); break;
+    case 'counter-open': openCounter(); break;
+    case 'counter-close': closeCounter(); break;
+    case 'counter-toggle': {
+      const key = actEl.dataset.key;
+      if (S.counterTargets.includes(key)) S.counterTargets = S.counterTargets.filter(k => k !== key);
+      else if (S.counterTargets.length < 3 && S.snap?._byKey.has(key)) S.counterTargets = [...S.counterTargets, key];
+      else break;
+      replaceHistory();
+      renderCounter();
+      break;
+    }
     case 'lang':
       S.lang = isEn() ? 'ja' : 'en';
       try { localStorage.setItem('lang', S.lang); } catch (e) {}
-      applyLang(); render(); renderZoom(); renderHelp(); updateSearchCount();
+      applyLang(); render(); renderZoom(); renderHelp(); renderCounter(); updateSearchCount();
       break;
     case 'tab': switchRankTab(actEl.dataset.key); break;
     case 'prize-toggle': {
@@ -2842,6 +2997,11 @@ document.addEventListener('input', e => {
       b.setAttribute('aria-label', t('clearSearch')); b.textContent = '×';
       box.appendChild(b);
     } else if (!S.query && hasClear) hasClear.remove();
+  }
+  if (e.target.id === 'counter-search') {
+    S.counterQuery = e.target.value;
+    const el = $('#counter-pick-list');
+    if (el) el.innerHTML = counterPickListHtml();
   }
   if (e.target.id === 'opp-search') {
     S.oppQuery = e.target.value;
