@@ -228,7 +228,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
-const APP_VERSION = 'v59';
+const APP_VERSION = 'v61';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
@@ -402,6 +402,7 @@ function langBtnHtml() {
 }
 function titleRowHtml() {
   return `<div class="title-row"><div class="app-title">${esc(t('title'))}</div>` +
+    `<a class="icon-btn x-btn" href="https://x.com/jjjjaaawwwww" target="_blank" rel="noopener" aria-label="X @jjjjaaawwwww" title="@jjjjaaawwwww"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-6.4L6.4 22H3.3l7.3-8.3L2.8 2h6.4l4.4 5.9L18.9 2zm-1.1 18h1.7L7.1 3.9H5.3L17.8 20z"/></svg></a>` +
     `<button class="icon-btn" data-action="home" aria-label="${esc(t('home'))}" title="${esc(t('home'))}">${esc(t('homeBtn'))}</button>` +
     `<button class="icon-btn" data-action="refresh" aria-label="${esc(t('refresh'))}" title="${esc(t('refresh'))}">${esc(t('refresh'))}</button></div>`;
 }
@@ -2434,7 +2435,7 @@ document.addEventListener('click', e => {
     const card = cardRegistry.get(zoomEl.dataset.zoom);
     if (card) { S.zoom = { card }; pushHistory(); renderZoom(); return; }
   }
-  if (e.target.id === 'zoom') { closeZoom(); return; }
+  if (S.zoom && e.target.closest('#zoom') && !e.target.closest('.zoom-box .card-img, .zoom-box .stepper, .zoom-close')) { closeZoom(); return; }
   if (!actEl) return;
   const action = actEl.dataset.action;
   const deck = S.snap?._byKey.get(S.deckKey);

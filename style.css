@@ -540,3 +540,8 @@ html.page-tight .matrix-legend{font-size:10px}
 /* グリッドが画面幅を超えない */
 .card-grid{width:100%}
 .grid-card{min-width:0;overflow:hidden}
+
+.x-btn{text-decoration:none;padding:0 8px}
+
+#zoom{cursor:pointer}
+.zoom-box{cursor:default}
