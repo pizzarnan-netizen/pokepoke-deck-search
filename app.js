@@ -24,7 +24,7 @@ const STR = {
     tabShare: '使用率順', tabWin: '勝率順', tabExp: '期待勝率順', tabMatrix: 'マトリクス', tabPrizes: '最新入賞',
     deckSearchPh: 'デッキ名で検索（ひらがな可）', clearSearch: '検索をクリア',
     share: '使用率', winRate: '勝率', expWin: '環境期待勝率', expected: '期待', ref: '参考値',
-    rank: n => n + '位', matrixJump: 'このデッキでマトリクスを見る', back: '‹ 戻る',
+    rank: n => n + '位', back: '‹ 戻る',
     buildTab: '構築・入れ替え候補', matchTab: '相性表',
     noDecks: '該当するデッキがありません', tryOther: '検索条件を変えてみてください。',
     record: (w, l, d) => `${w}勝 ${l}敗 ${d}分`,
@@ -94,7 +94,7 @@ const STR = {
     tabShare: 'By usage', tabWin: 'By win rate', tabExp: 'By expected WR', tabMatrix: 'Matrix', tabPrizes: 'Latest Top 4',
     deckSearchPh: 'Search decks', clearSearch: 'Clear search',
     share: 'Usage', winRate: 'Win rate', expWin: 'Expected win rate', expected: 'Exp.', ref: 'Ref.',
-    rank: n => '#' + n, matrixJump: 'View this deck in the matrix', back: '‹ Back',
+    rank: n => '#' + n, back: '‹ Back',
     buildTab: 'Build & swaps', matchTab: 'Matchups',
     noDecks: 'No decks found', tryOther: 'Try a different search.',
     record: (w, l, d) => `${w}W ${l}L ${d}D`,
@@ -111,7 +111,7 @@ const STR = {
     legend: '<br>Hatched / dashed cells: under 10 games (reference). Total WR is vs. the other decks shown.',
     orMore: '%+', range: (a, b) => `${a}–${b}%`, under: n => 'Under ' + n + '%',
     repBuild: 'Representative build', adopt: 'Usage', avg: 'Avg', inBuild: n => 'In build ×' + n,
-    energyPick: 'Energy (choose 1–3)', reset: 'Reset', makeQr: 'Generate QR code',
+    energyPick: 'Energy (choose 1–3)', reset: 'Reset', makeQr: 'Generate QR',
     candidates: 'Swap candidates', cutCandidates: 'Cut candidates', otherCards: 'Other cards',
     cardSearchPh: 'Search cards', loadingCards: 'Loading card list…',
     noCards: 'No cards found', trainer: 'Trainer', pokemon: 'Pokémon',
@@ -126,7 +126,7 @@ const STR = {
     recordMatch: 'Record a match', win: 'Win', lose: 'Loss', draw: 'Draw',
     opponent: 'Opponent deck', oppSearchPh: 'Search opponent deck', other: 'Other',
     oppMemoPh: 'Opponent deck name (memo)', recorded: 'Recorded',
-    deckNamePh: 'Deck name', save: 'Save', saveToMy: 'Save to My Page',
+    deckNamePh: 'Deck name', save: 'Save', saveToMy: 'Save: My Page',
     edit: 'Edit', deleteDeck: 'Delete deck', confirmDeleteDeck: 'Delete this deck and its match records?',
     matchupTable: 'Matchups by opponent', history: 'Match history', noMatches: 'No matches recorded yet',
     settings: 'Settings', appVersion: 'Version', language: 'Language', darkMode: 'Dark mode', exportData: 'Export', importData: 'Import',
@@ -203,13 +203,14 @@ const S = {
   query: '',
   deckKey: null,
   detailStack: [],      // 相性表から辿った前のデッキ
-  detailTab: 'build',   // 'build' | 'match'
+  detailTab: 'build',   // 'build' | 'match' | 'matrix'
   matchSort: 'games',   // 'games' | 'win'
   builds: new Map(),    // envKey+'|'+deckKey -> {cards:Map, order:[], energy:Set, dirty}
   catalog: null,        // data/cards.json
   catalogLoading: false,
   candQuery: '',
-  matrixSel: null,      // {row, col}
+  matrixSel: null,      // {row, col} ランキング側マトリクスの選択セル
+  detailMatrixSel: null, // 詳細画面マトリクスタブの選択セル（ランキング側と分ける）
   matrixExtra: '',      // 11行目・11列目に入れるデッキkey
   matrixExtraOpen: false,
   zoom: null,           // {card}
@@ -227,7 +228,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
-const APP_VERSION = 'v46';
+const APP_VERSION = 'v47';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
@@ -333,7 +334,7 @@ async function restoreHistory(st) {
   S.matrixExtra = st.matrixExtra || '';
   S.myDeckId = st.myDeckId || null;
   if (S.view === 'myedit' || S.view === 'myqr') { stopQrCamera(); S.view = 'mypage'; }
-  S.matrixSel = null; S.matrixExtraOpen = false; S.candQuery = '';
+  S.matrixSel = null; S.detailMatrixSel = null; S.matrixExtraOpen = false; S.candQuery = '';
   S.zoom = (st.zoomId && cardRegistry.get(st.zoomId)) ? { card: cardRegistry.get(st.zoomId) } : null;
   if (envChanged || !S.snap) {
     S.loading = true; render();
@@ -660,8 +661,8 @@ function headerHtml() {
   }
   return h;
 }
-function tabRowHtml(tabs) {
-  return '<div class="tab-row" role="tablist">' + tabs.map(t =>
+function tabRowHtml(tabs, rowCls) {
+  return '<div class="tab-row' + (rowCls ? ' ' + rowCls : '') + '" role="tablist">' + tabs.map(t =>
     `<button class="tab ${t.active ? 'active' : ''} ${t.cls || ''}" ${t.flex ? `style="flex:${t.flex}"` : ''} role="tab" aria-selected="${!!t.active}" data-action="${t.action}" data-key="${esc(t.key || '')}">${esc(t.label)}</button>`
   ).join('') + '</div>';
 }
@@ -681,12 +682,12 @@ function detailHeaderHtml() {
     `<div class="stat-box"><div class="lab">${esc(t('winRate'))}${refBadge}</div><div class="val">${pct1(deck.winPct)}</div><div class="rk">${esc(t('rank')(winRank))}</div></div>` +
     `<div class="stat-box"><div class="lab">${esc(t('expWin'))}${refBadge}</div><div class="val">${pct1(deck._exp)}</div><div class="rk">${esc(t('rank')(expRank))}</div></div>` +
     '</div>';
-  h += `<button class="matrix-jump" data-action="matrix-jump">${esc(t('matrixJump'))}</button>`;
   h += tabRowHtml([
     { key: '', label: t('back'), action: 'back', cls: 'back' },
-    { key: 'build', label: t('buildTab'), action: 'detail-tab', active: S.detailTab === 'build' },
+    { key: 'build', label: t('buildTab'), action: 'detail-tab', active: S.detailTab === 'build', flex: 1.6 },
     { key: 'match', label: t('matchTab'), action: 'detail-tab', active: S.detailTab === 'match' },
-  ]);
+    { key: 'matrix', label: t('tabMatrix'), action: 'detail-tab', active: S.detailTab === 'matrix', flex: 1.15 },
+  ], 'detail');
   return h;
 }
 
@@ -849,21 +850,28 @@ function matrixMatch(row, col) {
 const matrixKeyOf = c => c._myId ? 'my:' + c._myId : c.key;
 const matrixNameOf = c => c._myId ? c.name : deckName(c);
 const myBadgeHtml = () => `<span class="my-badge">${esc(t('myBadge'))}</span>`;
-function matrixHtml() {
+/* opts.detailDeck がある場合は詳細画面のマトリクスタブ用。
+   そのデッキを11行目・11列目に固定で入れ（トップ10内なら追加なし）、
+   デッキ追加の選択欄は出さない。選択セルもランキング側と分ける。 */
+function matrixHtml(opts) {
+  const detailDeck = (opts && opts.detailDeck) || null;
   const top = S.snap._sorted.share.slice(0, 10);
-  const extraMyDeck = (S.matrixExtra || '').startsWith('my:') ? myDeckById(S.matrixExtra.slice(3)) : null;
+  const extraMyDeck = (!detailDeck && (S.matrixExtra || '').startsWith('my:')) ? myDeckById(S.matrixExtra.slice(3)) : null;
   const extraMy = extraMyDeck
     ? { _myId: extraMyDeck.id, name: extraMyDeck.name, face: myFaceCards(extraMyDeck), energy: extraMyDeck.energy || [] }
     : null;
-  const extra = (!extraMy && S.matrixExtra) ? S.snap._byKey.get(S.matrixExtra) : null;
-  const extraObj = extraMy || extra;
-  const cols = extraObj ? [...top, extraObj] : top;
-  let bar = `<div class="matrix-extra"><label>${esc(t('addDeck'))}</label>` +
+  const extra = (!detailDeck && !extraMy && S.matrixExtra) ? S.snap._byKey.get(S.matrixExtra) : null;
+  const extraObj = detailDeck || extraMy || extra;
+  const cols = detailDeck
+    ? (top.some(d => d.key === detailDeck.key) ? top : [...top, detailDeck])
+    : (extraObj ? [...top, extraObj] : top);
+  const sel = detailDeck ? S.detailMatrixSel : S.matrixSel;
+  let bar = detailDeck ? '' : `<div class="matrix-extra"><label>${esc(t('addDeck'))}</label>` +
     `<button class="matrix-extra-btn" data-action="matrix-extra-toggle">${extraMy
       ? faceHtml(extraMy, false) + '<span>' + esc(extraMy.name) + myBadgeHtml() + '</span>'
       : extra ? faceHtml(extra, false) + '<span>' + esc(deckName(extra)) + '</span>'
       : `<span>${esc(t('none'))}</span>`}<span class="chev">▾</span></button></div>`;
-  if (S.matrixExtraOpen) {
+  if (!detailDeck && S.matrixExtraOpen) {
     bar += '<div class="matrix-extra-list">' +
       `<button class="matrix-extra-row" data-action="matrix-extra-pick" data-key=""><span class="none-label">${esc(t('none'))}</span></button>`;
     if (MY.decks.length) {
@@ -879,9 +887,9 @@ function matrixHtml() {
       '</div>';
   }
   bar += '<div class="matrix-bar" id="matrix-bar">';
-  if (S.matrixSel) {
-    const row = cols.find(c => matrixKeyOf(c) === S.matrixSel.row);
-    const col = cols.find(c => matrixKeyOf(c) === S.matrixSel.col);
+  if (sel) {
+    const row = cols.find(c => matrixKeyOf(c) === sel.row);
+    const col = cols.find(c => matrixKeyOf(c) === sel.col);
     if (row && col && row !== col) {
       const m = matrixMatch(row, col);
       bar += `<b>${esc(matrixNameOf(row))}${row._myId ? myBadgeHtml() : ''}</b> vs <b>${esc(matrixNameOf(col))}${col._myId ? myBadgeHtml() : ''}</b>` +
@@ -909,8 +917,8 @@ function matrixHtml() {
       tw += m.w || 0; tl += m.l || 0;
       const rate = winRateOf(m);
       const few = gamesOf(m) < 10;
-      const sel = S.matrixSel && S.matrixSel.row === matrixKeyOf(row) && S.matrixSel.col === matrixKeyOf(col);
-      h += `<td class="cell ${few ? 'few' : ''} ${sel ? 'sel' : ''}" data-action="matrix-cell" data-row="${esc(matrixKeyOf(row))}" data-col="${esc(matrixKeyOf(col))}">` +
+      const cellSel = sel && sel.row === matrixKeyOf(row) && sel.col === matrixKeyOf(col);
+      h += `<td class="cell ${few ? 'few' : ''} ${cellSel ? 'sel' : ''}" data-action="matrix-cell" data-row="${esc(matrixKeyOf(row))}" data-col="${esc(matrixKeyOf(col))}">` +
         (rate == null ? '<div class="pct">—</div>'
           : `<div class="sym">${symSvg(symFor(rate), 14)}</div><div class="pct">${Math.round(rate)}%</div>`) + '</td>';
     }
@@ -1028,11 +1036,10 @@ function buildBarHtml(deck, build) {
     h += `<button class="${build.energy.has(e.jp) ? 'on' : ''}" data-action="energy" data-jp="${e.jp}" aria-pressed="${build.energy.has(e.jp)}">
       <img src="assets/energy-${e.file}.png" alt="">${esc(isEn() ? e.en : e.jp)}</button>`;
   }
-  h += `</div><div class="build-actions">
+  h += `</div><div class="build-actions three">
     <button class="btn" data-action="reset-build">${esc(t('reset'))}</button>
-    <button class="btn primary" data-action="make-qr" ${canQr ? '' : 'disabled'}>${esc(t('makeQr'))}</button>
-  </div><div class="build-actions">
     <button class="btn" data-action="save-to-my">${esc(t('saveToMy'))}</button>
+    <button class="btn primary" data-action="make-qr" ${canQr ? '' : 'disabled'}>${esc(t('makeQr'))}</button>
   </div><div id="qr-area"></div></div>`;
   return h;
 }
@@ -1985,14 +1992,15 @@ function render() {
 function renderDetailBody() {
   const deck = S.snap?._byKey.get(S.deckKey);
   if (!deck) { S.view = 'ranking'; render(); return; }
-  $('#main').innerHTML = S.detailTab === 'build' ? buildHtml(deck) : matchupHtml(deck);
+  $('#main').innerHTML = detailHtmlFor(S.detailTab);
   if (S.detailTab === 'build') renderCandResults();
 }
 function openDeck(key) {
   if (!S.snap?._byKey.has(key)) return;
+  if (S.view === 'detail' && S.deckKey === key) return; // 詳細マトリクスの自デッキ見出し等
   saveTabScroll(); saveDetailScroll();
   if (S.view === 'detail' && S.deckKey && S.deckKey !== key) S.detailStack.push(S.deckKey);
-  S.view = 'detail'; S.deckKey = key; S.detailTab = 'build'; S.candQuery = ''; S.zoom = null;
+  S.view = 'detail'; S.deckKey = key; S.detailTab = 'build'; S.candQuery = ''; S.zoom = null; S.detailMatrixSel = null;
   pushHistory();
   render();
   window.scrollTo(0, 0);
@@ -2031,7 +2039,7 @@ document.addEventListener('touchmove', e => {
 }, { passive: false });
 
 /* ランキング画面・詳細画面の左右スワイプでタブ切り替え（左スワイプ=次のタブ、右スワイプ=前のタブ）。
-   詳細画面は「構築・入れ替え候補」と「相性表」の切り替えで、各タブのスクロール位置を保持する。
+   詳細画面は「構築・入れ替え候補」「相性表」「マトリクス」の切り替えで、各タブのスクロール位置を保持する。
    指の横移動に画面が追従し、隣のタブが見えてくる。指を離すと移動量と速度で
    次のタブに吸い付くか元に戻る。横方向が確定してから追従を始めるので縦スクロールを
    邪魔しない（#main の touch-action:pan-y と併用）。
@@ -2050,9 +2058,9 @@ function switchRankTab(key) {
   render(); restoreTabScroll();
   return true;
 }
-const DETAIL_TABS = [{ key: 'build' }, { key: 'match' }];
+const DETAIL_TABS = [{ key: 'build' }, { key: 'match' }, { key: 'matrix' }];
 function switchDetailTab(key) {
-  if (key !== 'build' && key !== 'match') return false;
+  if (!DETAIL_TABS.some(tb => tb.key === key)) return false;
   if (S.view !== 'detail' || S.detailTab === key) return false;
   saveDetailScroll();
   S.detailTab = key;
@@ -2082,7 +2090,9 @@ function rankingHtmlFor(tabKey) {
 function detailHtmlFor(tabKey) {
   const deck = S.snap?._byKey.get(S.deckKey);
   if (!deck) return '';
-  return tabKey === 'build' ? buildHtml(deck) : matchupHtml(deck);
+  if (tabKey === 'build') return buildHtml(deck);
+  if (tabKey === 'matrix') return matrixHtml({ detailDeck: deck });
+  return matchupHtml(deck);
 }
 function swipeTabsOf(kind) { return kind === 'detail' ? DETAIL_TABS : RANK_TABS; }
 function swipeCurrentKey(state) { return state.kind === 'detail' ? S.detailTab : S.tab; }
@@ -2395,8 +2405,14 @@ document.addEventListener('click', e => {
     }
     case 'match-sort': if (S.matchSort !== actEl.dataset.key) { S.matchSort = actEl.dataset.key; pushHistory(); renderDetailBody(); } break;
     case 'matrix-cell':
-      S.matrixSel = { row: actEl.dataset.row, col: actEl.dataset.col };
-      $('#main').innerHTML = matrixHtml(); break;
+      if (S.view === 'detail') {
+        S.detailMatrixSel = { row: actEl.dataset.row, col: actEl.dataset.col };
+        renderDetailBody();
+      } else {
+        S.matrixSel = { row: actEl.dataset.row, col: actEl.dataset.col };
+        $('#main').innerHTML = matrixHtml();
+      }
+      break;
     case 'step': {
       const card = cardRegistry.get(actEl.dataset.card);
       if (deck && card) setBuildCount(deck, card, Number(actEl.dataset.delta));
@@ -2421,16 +2437,6 @@ document.addEventListener('click', e => {
     case 'clear-cand': S.candQuery = ''; renderDetailBody(); break;
     case 'close-zoom': closeZoom(); break;
     case 'save-qr': saveQrPng(); break;
-    case 'matrix-jump': {
-      if (!deck) break;
-      const top10 = S.snap._sorted.share.slice(0, 10).some(d => d.key === deck.key);
-      S.matrixExtra = top10 ? '' : deck.key;
-      S.matrixSel = null; S.view = 'ranking'; S.tab = 'matrix'; S.deckKey = null; S.detailStack = []; S.zoom = null;
-      tabScrollPositions.set(tabScrollKey(), 0);
-      pushHistory();
-      render(); window.scrollTo(0, 0);
-      break;
-    }
     case 'matrix-extra-toggle': S.matrixExtraOpen = !S.matrixExtraOpen; $('#main').innerHTML = rankingHtml(); break;
     case 'matrix-extra-pick': S.matrixExtra = actEl.dataset.key || ''; S.matrixExtraOpen = false; S.matrixSel = null; pushHistory(); $('#main').innerHTML = rankingHtml(); break;
     case 'close-qr': { const a = $('#qr-area'); if (a) a.innerHTML = ''; break; }
