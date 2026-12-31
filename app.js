@@ -508,6 +508,8 @@ async function loadPrizes(force) {
     if (!S.prizes) S.prizesError = true;
   }
   S.prizesLoading = false;
+  // スワイプ中に最新入賞が隣タブとして見えている場合はプレビューを差し替える
+  if (typeof swipeState !== 'undefined' && swipeState && swipeState.neighborKey === 'prizes') refreshSwipeNeighbor();
   if (S.tab === 'prizes' && S.view === 'ranking') { render(); restoreTabScroll(); }
 }
 async function loadCatalog() {
@@ -1866,6 +1868,12 @@ function closeZoom() {
 }
 /* ---------------- render / events ---------------- */
 function render() {
+  // スワイプ追従中に別の描画が割り込んだら、ステージを片付けてから描く
+  // （タブ確定時の描画は committing フラグで除外し、確定側で片付ける）
+  if (typeof swipeState !== 'undefined' && swipeState && swipeState.stage && !swipeState.committing) {
+    cleanupSwipeStage(true);
+    swipeState = null;
+  }
   applyLang();
   $('#topbar').innerHTML = headerHtml();
   const main = $('#main');
@@ -1939,9 +1947,14 @@ document.addEventListener('touchmove', e => {
 }, { passive: false });
 
 /* ランキング画面の左右スワイプでタブ切り替え（左スワイプ=次のタブ、右スワイプ=前のタブ）。
-   横移動が十分大きく、縦移動より明確に大きい時だけ切り替えるので縦スクロールを邪魔しない。
+   指の横移動に画面が追従し、隣のタブが見えてくる。指を離すと移動量と速度で
+   次のタブに吸い付くか元に戻る。横方向が確定してから追従を始めるので縦スクロールを
+   邪魔しない（#main の touch-action:pan-y と併用）。
    検索欄・プルダウン・内部リスト・画面端（ブラウザの戻るジェスチャ）から始めた操作は対象外。
-   スワイプ直後のclickは止めて、デッキ行や星ボタンが誤って反応しないようにする。 */
+   スワイプ直後のclickは止めて、デッキ行や星ボタンが誤って反応しないようにする。
+   現在タブはDOMをそのままステージへ移して動かし（画像の再読み込みなし）、
+   隣タブだけを描画して横に並べる。隣タブは保存済みスクロール位置で表示するので、
+   確定した瞬間に実際の画面と位置が一致する。 */
 function switchRankTab(key) {
   if (!RANK_TABS.some(tb => tb.key === key)) return false;
   if (S.tab === key && S.view === 'ranking') return false;
@@ -1958,38 +1971,237 @@ function swipeTabDelta(dx, dy, dt) {
   if (Math.abs(dx) < Math.abs(dy) * 1.8) return 0;
   return dx < 0 ? 1 : -1;
 }
-let swipeStart = null;
+/* 指を離した時の確定判定。1=次のタブ、-1=前のタブ、0=元に戻る。
+   画面幅の28%（最大120px）以上引くか、速いフリックで確定する。 */
+function swipeSnapDecision(dx, velocity, width) {
+  const threshold = Math.min(120, width * 0.28);
+  if (dx <= -threshold || (dx <= -24 && velocity <= -0.45)) return 1;
+  if (dx >= threshold || (dx >= 24 && velocity >= 0.45)) return -1;
+  return 0;
+}
+function rankingHtmlFor(tabKey) {
+  const prev = S.tab;
+  S.tab = tabKey;
+  try { return rankingHtml(); } finally { S.tab = prev; }
+}
+function setTabActivePreview(key) {
+  document.querySelectorAll('#topbar .tab[data-action="tab"]').forEach(el => {
+    const on = el.dataset.key === key;
+    el.classList.toggle('active', on);
+    el.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+}
+let swipeState = null;
 let suppressClickUntil = 0;
-function trySwipeTab(x, y) {
-  if (!swipeStart) return;
-  const delta = swipeTabDelta(x - swipeStart.x, y - swipeStart.y, Date.now() - swipeStart.t);
-  if (!delta) return;
-  swipeStart = null;
-  suppressClickUntil = Date.now() + 500;
+function refreshSwipeNeighbor() {
+  if (!swipeState || !swipeState.neighborInner || !swipeState.neighborKey) return;
+  swipeState.neighborInner.innerHTML = rankingHtmlFor(swipeState.neighborKey);
+}
+function setSwipeNeighbor(state, dir) {
+  state.dir = dir;
+  if (state.neighborPane) { state.neighborPane.remove(); state.neighborPane = null; state.neighborInner = null; }
   const idx = RANK_TABS.findIndex(tb => tb.key === S.tab);
-  const next = RANK_TABS[idx + delta];
-  if (next) switchRankTab(next.key); // 両端では止まる（反対端へ回らない）
+  const neighbor = RANK_TABS[idx + dir];
+  state.neighborKey = neighbor ? neighbor.key : null;
+  if (!neighbor) return;
+  if (neighbor.key === 'prizes' && !S.prizes) loadPrizes();
+  const pane = document.createElement('div');
+  pane.className = 'swipe-pane';
+  pane.style.left = dir === 1 ? '100%' : '-100%';
+  const inner = document.createElement('div');
+  inner.className = 'swipe-pane-inner';
+  const saved = tabScrollPositions.get(tabScrollKey(neighbor.key)) || 0;
+  inner.style.transform = `translate3d(0,${-saved}px,0)`;
+  inner.innerHTML = rankingHtmlFor(neighbor.key);
+  pane.appendChild(inner);
+  state.track.appendChild(pane);
+  state.neighborPane = pane;
+  state.neighborInner = inner;
+}
+function buildSwipeStage(state) {
+  const main = $('#main');
+  const header = $('#topbar');
+  state.width = window.innerWidth;
+  state.stageTop = header.getBoundingClientRect().bottom;
+  // ヘッダー下端に見えている位置が、現在タブ内容のどこか
+  const offset = Math.max(0, state.stageTop - main.getBoundingClientRect().top);
+  const stage = document.createElement('div');
+  stage.className = 'swipe-stage';
+  stage.style.top = state.stageTop + 'px';
+  const track = document.createElement('div');
+  track.className = 'swipe-track';
+  const pane = document.createElement('div');
+  pane.className = 'swipe-pane';
+  pane.style.left = '0';
+  const inner = document.createElement('div');
+  inner.className = 'swipe-pane-inner';
+  inner.style.transform = `translate3d(0,${-offset}px,0)`;
+  while (main.firstChild) inner.appendChild(main.firstChild); // 現在タブはDOMごと移す
+  pane.appendChild(inner);
+  track.appendChild(pane);
+  stage.appendChild(track);
+  document.body.appendChild(stage);
+  state.stage = stage;
+  state.track = track;
+  state.currentInner = inner;
+  state.dir = 0;
+  state.neighborKey = null;
+  state.neighborPane = null;
+  state.neighborInner = null;
+  state.displayDx = 0;
+  state.previewKey = S.tab;
+}
+function cleanupSwipeStage(restoreMain) {
+  const state = swipeState;
+  if (!state || !state.stage) return;
+  if (restoreMain && state.currentInner) {
+    const main = $('#main');
+    while (state.currentInner.firstChild) main.appendChild(state.currentInner.firstChild);
+  }
+  state.stage.remove();
+  state.stage = null;
+  state.track = null;
+  state.currentInner = null;
+  state.neighborPane = null;
+  state.neighborInner = null;
+}
+function updateSwipeTransform(state, rawDx) {
+  const dir = rawDx < 0 ? 1 : rawDx > 0 ? -1 : state.dir;
+  // 開始位置付近で指が揺れるたびに隣タブを描き直さないよう、方向転換は24pxから
+  if (dir && dir !== state.dir && Math.abs(rawDx) >= 24) setSwipeNeighbor(state, dir);
+  let displayDx;
+  if (dir !== state.dir) {
+    displayDx = rawDx;
+  } else if (state.neighborKey) {
+    displayDx = Math.max(-state.width, Math.min(state.width, rawDx));
+  } else {
+    // 両端では抵抗感のある動き（引くほど重くなる）
+    const a = Math.abs(rawDx);
+    displayDx = Math.sign(rawDx) * (110 * a / (110 + a));
+  }
+  state.displayDx = displayDx;
+  state.track.style.transform = `translate3d(${displayDx}px,0,0)`;
+  const previewKey = (state.neighborKey && Math.abs(displayDx) >= state.width / 2)
+    ? state.neighborKey : S.tab;
+  if (previewKey !== state.previewKey) {
+    state.previewKey = previewKey;
+    setTabActivePreview(previewKey);
+  }
+}
+function finishSwipe(state, commitDir) {
+  state.phase = 'animating';
+  state.stage.style.pointerEvents = 'auto'; // アニメーション中の誤タップ防止
+  const commit = commitDir !== 0 && !!state.neighborKey;
+  const targetX = commit ? (commitDir === 1 ? -state.width : state.width) : 0;
+  setTabActivePreview(commit ? state.neighborKey : S.tab);
+  const remaining = Math.abs(targetX - state.displayDx);
+  const duration = Math.max(150, Math.min(300, remaining / state.width * 340));
+  let done = false;
+  const finish = () => {
+    if (done || swipeState !== state) return;
+    done = true;
+    if (commit) {
+      state.committing = true;
+      suppressClickUntil = Date.now() + 500;
+      const ok = switchRankTab(state.neighborKey);
+      cleanupSwipeStage(!ok);
+    } else {
+      cleanupSwipeStage(true);
+    }
+    swipeState = null;
+  };
+  if (state.track.animate) {
+    const anims = [state.track.animate(
+      [{ transform: `translate3d(${state.displayDx}px,0,0)` },
+       { transform: `translate3d(${targetX}px,0,0)` }],
+      { duration, easing: 'cubic-bezier(.22,.61,.36,1)', fill: 'forwards' })];
+    if (commit) {
+      // 検索行の有無でヘッダー高さが変わるタブ間では、ステージ上端も合わせて動かし
+      // 確定した瞬間に内容が上下に跳ねないようにする
+      const hasSearch = key => key !== 'matrix' && key !== 'prizes';
+      const searchRow = document.querySelector('.search-row');
+      const searchH = searchRow ? searchRow.offsetHeight : 54;
+      const deltaTop = ((hasSearch(state.neighborKey) ? 1 : 0) - (hasSearch(S.tab) ? 1 : 0)) * searchH;
+      if (deltaTop) {
+        anims.push(state.stage.animate(
+          [{ top: state.stageTop + 'px' }, { top: (state.stageTop + deltaTop) + 'px' }],
+          { duration, easing: 'cubic-bezier(.22,.61,.36,1)', fill: 'forwards' }));
+      }
+    }
+    Promise.all(anims.map(a => a.finished.catch(() => {}))).then(finish);
+    setTimeout(finish, duration + 120); // finishedが来ない環境向けの保険
+  } else {
+    state.track.style.transform = `translate3d(${targetX}px,0,0)`;
+    setTimeout(finish, 30);
+  }
 }
 document.addEventListener('touchstart', e => {
-  swipeStart = null;
+  if (swipeState && swipeState.phase === 'animating') return;
+  swipeState = null;
   if (e.touches.length !== 1 || S.view !== 'ranking' || S.zoom) return;
   const target = e.target;
   if (target && target.closest && target.closest('input,select,textarea,[contenteditable="true"],.matrix-extra-list,#zoom')) return;
   const x = e.touches[0].clientX;
   if (x < 24 || x > window.innerWidth - 24) return;
-  swipeStart = { x, y: e.touches[0].clientY, t: Date.now() };
+  const now = Date.now();
+  swipeState = {
+    x, y: e.touches[0].clientY, t: now, locked: false, phase: 'tracking',
+    samples: [{ x, t: now }], stage: null, committing: false,
+  };
 }, { passive: true });
 document.addEventListener('touchmove', e => {
-  if (swipeStart && e.touches.length === 1) trySwipeTab(e.touches[0].clientX, e.touches[0].clientY);
-  else if (e.touches.length !== 1) swipeStart = null;
-}, { passive: true });
-document.addEventListener('touchend', e => {
-  if (swipeStart && e.changedTouches && e.changedTouches.length === 1) {
-    trySwipeTab(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+  const state = swipeState;
+  if (!state) return;
+  if (state.phase === 'animating') { e.preventDefault(); return; }
+  if (e.touches.length !== 1) {
+    if (state.locked) finishSwipe(state, 0); else swipeState = null;
+    return;
   }
-  swipeStart = null;
+  const x = e.touches[0].clientX;
+  const y = e.touches[0].clientY;
+  const now = Date.now();
+  state.samples.push({ x, t: now });
+  while (state.samples.length > 2 && now - state.samples[0].t > 120) state.samples.shift();
+  const dx = x - state.x;
+  const dy = y - state.y;
+  if (!state.locked) {
+    if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) { swipeState = null; return; } // 縦スクロールに譲る
+    if (Math.abs(dx) <= 12 || Math.abs(dx) <= Math.abs(dy) * 1.4) return; // 横方向が確定するまで待つ
+    state.locked = true;
+    state.phase = 'dragging';
+    buildSwipeStage(state);
+  }
+  e.preventDefault(); // 追従中は縦スクロールさせない
+  updateSwipeTransform(state, dx);
+}, { passive: false });
+document.addEventListener('touchend', e => {
+  const state = swipeState;
+  if (!state || state.phase === 'animating') return;
+  if (!state.locked) { swipeState = null; return; }
+  const end = e.changedTouches && e.changedTouches[0];
+  const endX = end ? end.clientX : state.x + state.displayDx;
+  const now = Date.now();
+  const first = state.samples[0];
+  const velocity = first && now > first.t ? (endX - first.x) / (now - first.t) : 0;
+  const decision = swipeSnapDecision(endX - state.x, velocity, state.width);
+  suppressClickUntil = now + 500;
+  const idx = RANK_TABS.findIndex(tb => tb.key === S.tab);
+  const commit = decision !== 0 && !!RANK_TABS[idx + decision] && decision === state.dir;
+  finishSwipe(state, commit ? decision : 0);
 }, { passive: true });
-document.addEventListener('touchcancel', () => { swipeStart = null; }, { passive: true });
+document.addEventListener('touchcancel', () => {
+  const state = swipeState;
+  if (!state || state.phase === 'animating') return;
+  if (state.locked) { suppressClickUntil = Date.now() + 500; finishSwipe(state, 0); }
+  else swipeState = null;
+}, { passive: true });
+window.addEventListener('resize', () => {
+  if (swipeState && swipeState.stage && !swipeState.committing) {
+    cleanupSwipeStage(true);
+    setTabActivePreview(S.tab);
+    swipeState = null;
+  }
+});
 
 let scrollTick = false;
 window.addEventListener('scroll', () => {
@@ -2523,5 +2735,5 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   }
 }
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { qrEncode, buildQrPayload, parseQrPayload, deckSignature, normalizeSearch, deckName, cardName, STR, ENV_EN, swipeTabDelta, RANK_TABS };
+  module.exports = { qrEncode, buildQrPayload, parseQrPayload, deckSignature, normalizeSearch, deckName, cardName, STR, ENV_EN, swipeTabDelta, swipeSnapDecision, RANK_TABS };
 }
