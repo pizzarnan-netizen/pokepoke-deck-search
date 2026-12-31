@@ -548,3 +548,6 @@ html.page-tight .matrix-legend{font-size:10px}
 
 /* iPhoneで検索欄フォーカス時に自動ズームして右が見切れるのを防ぐ */
 .search-box input,.cand-search input,#opp-search,#opp-memo,#my-card-search,#qr-deck-name{font-size:16px}
+
+.zoom-box .stepper button{color:#111;background:#eceef4}
+.zoom-box .stepper button:disabled{opacity:.45}
