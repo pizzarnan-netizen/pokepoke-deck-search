@@ -23,15 +23,15 @@ const energyByJp = Object.fromEntries(ENERGY.map(e => [e.jp, e]));
    flibustier/pokemon-tcg-pocket-database）を必要時に読み込む。
    カード画像は game.pokemontcgpocket.app/{lang}/tcgp/{set}/{number}/low.webp */
 const LANGS = [
-  { code: 'ja', label: '日本語', locale: 'ja-JP', img: 'ja' },
-  { code: 'en', label: 'English', locale: 'en-US', img: 'en' },
-  { code: 'fr', label: 'Français', locale: 'fr-FR', img: 'fr' },
-  { code: 'de', label: 'Deutsch', locale: 'de-DE', img: 'de' },
-  { code: 'es', label: 'Español', locale: 'es-ES', img: 'es' },
-  { code: 'it', label: 'Italiano', locale: 'it-IT', img: 'it' },
-  { code: 'pt', label: 'Português (Brasil)', locale: 'pt-BR', img: 'pt', imgAlt: 'pt-br' },
-  { code: 'ko', label: '한국어', locale: 'ko-KR', img: 'ko' },
-  { code: 'zh-TW', label: '繁體中文', locale: 'zh-TW', img: 'zh-tw' },
+  { code: 'ja', label: '日本語', short: '日本語', locale: 'ja-JP', img: 'ja' },
+  { code: 'en', label: 'English', short: 'English', locale: 'en-US', img: 'en' },
+  { code: 'fr', label: 'Français', short: 'Français', locale: 'fr-FR', img: 'fr' },
+  { code: 'de', label: 'Deutsch', short: 'Deutsch', locale: 'de-DE', img: 'de' },
+  { code: 'es', label: 'Español', short: 'Español', locale: 'es-ES', img: 'es' },
+  { code: 'it', label: 'Italiano', short: 'Italiano', locale: 'it-IT', img: 'it' },
+  { code: 'pt', label: 'Português (Brasil)', short: 'Português', locale: 'pt-BR', img: 'pt', imgAlt: 'pt-br' },
+  { code: 'ko', label: '한국어', short: '한국어', locale: 'ko-KR', img: 'ko' },
+  { code: 'zh-TW', label: '繁體中文', short: '繁體中文', locale: 'zh-TW', img: 'zh-tw' },
 ];
 const LANG_CODES = LANGS.map(l => l.code);
 function normalizeLang(v) {
@@ -1311,6 +1311,7 @@ const S = {
   matrixExtraOpen: false,
   zoom: null,           // {card}
   helpOpen: false,      // 「？」説明画面が開いているか
+  langMenuOpen: false,  // タイトル行の言語メニューが開いているか
   counterOpen: false,   // 対策検索モーダルが開いているか
   counterTargets: [],   // 対策検索で選んだ相手デッキkey（最大3）
   counterQuery: '',
@@ -1328,7 +1329,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
-const APP_VERSION = 'v71';
+const APP_VERSION = 'v72';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
@@ -1537,12 +1538,29 @@ function langBtnHtml() {
     `<option value="${l.code}" ${S.lang === l.code ? 'selected' : ''}>${esc(l.label)}</option>`).join('');
   return `<select id="lang-select" class="lang-select" aria-label="${esc(t('language'))}">${options}</select>`;
 }
+/* タイトル行の言語切り替え（🌐＋現在の言語）。タップで9言語のリスト。
+   マイページ設定のプルダウン（langBtnHtml）も残し、どちらも setLang で同期する。 */
+function langMenuHtml() {
+  const cur = langInfo();
+  const items = LANGS.map(l =>
+    `<button class="lang-menu-item ${S.lang === l.code ? 'active' : ''}" role="option" aria-selected="${S.lang === l.code}" data-action="lang-pick" data-key="${l.code}"><span class="lang-menu-check">${S.lang === l.code ? '✓' : ''}</span>${esc(l.label)}</button>`).join('');
+  return `<div class="lang-menu-wrap"><button class="icon-btn lang-btn" data-action="lang-menu" aria-haspopup="listbox" aria-expanded="${S.langMenuOpen}" aria-label="${esc(t('language'))}" title="${esc(t('language'))}">🌐<span>${esc(cur.short || cur.label)}</span><span class="lang-caret">▾</span></button>` +
+    `<div class="lang-menu" role="listbox" aria-label="${esc(t('language'))}" ${S.langMenuOpen ? '' : 'hidden'}>${items}</div></div>`;
+}
+function setLangMenuOpen(open) {
+  S.langMenuOpen = open;
+  const menu = document.querySelector('.lang-menu');
+  const btn = document.querySelector('.lang-btn');
+  if (menu) menu.hidden = !open;
+  if (btn) btn.setAttribute('aria-expanded', String(open));
+}
 function titleRowHtml() {
   return `<div class="title-row"><div class="app-title">${esc(t('title'))}</div>` +
     `<a class="icon-btn x-btn" href="https://x.com/jjjjaaawwwww" target="_blank" rel="noopener" aria-label="X @jjjjaaawwwww" title="@jjjjaaawwwww"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-6.4L6.4 22H3.3l7.3-8.3L2.8 2h6.4l4.4 5.9L18.9 2zm-1.1 18h1.7L7.1 3.9H5.3L17.8 20z"/></svg></a>` +
     `<button class="icon-btn help-btn" data-action="help-open" aria-label="${esc(t('helpLabel'))}" title="${esc(t('helpLabel'))}">?</button>` +
     `<button class="icon-btn" data-action="home" aria-label="${esc(t('home'))}" title="${esc(t('home'))}">${esc(t('homeBtn'))}</button>` +
-    `<button class="icon-btn" data-action="refresh" aria-label="${esc(t('refresh'))}" title="${esc(t('refresh'))}">${esc(t('refresh'))}</button></div>`;
+    `<button class="icon-btn" data-action="refresh" aria-label="${esc(t('refresh'))}" title="${esc(t('refresh'))}">${esc(t('refresh'))}</button>` +
+    langMenuHtml() + `</div>`;
 }
 /* ホーム（ランキングのトップ）へ一発で戻る。使用率順・検索クリア・スクロール先頭。
    履歴には新しいエントリとして積むので、戻る操作で直前の画面に戻れる。 */
@@ -1558,6 +1576,7 @@ function goHome() {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => window.scrollTo(0, 0));
 }
 function setLang(lang) {
+  S.langMenuOpen = false;
   const next = normalizeLang(lang);
   if (!next || next === S.lang) return;
   S.lang = next;
@@ -3835,6 +3854,7 @@ document.addEventListener('click', e => {
   if (S.zoom && e.target.closest('#zoom') && !e.target.closest('.zoom-box .card-img, .zoom-box .stepper, .zoom-close')) { closeZoom(); return; }
   if (S.helpOpen && e.target.closest('#help') && !e.target.closest('.help-box')) { closeHelp(); return; }
   if (S.counterOpen && e.target.closest('#counter') && !e.target.closest('.counter-box')) { closeCounter(); return; }
+  if (S.langMenuOpen && !e.target.closest('.lang-menu-wrap')) setLangMenuOpen(false);
   if (!actEl) return;
   const action = actEl.dataset.action;
   const deck = S.snap?._byKey.get(S.deckKey);
@@ -3855,7 +3875,9 @@ document.addEventListener('click', e => {
       renderCounter();
       break;
     }
-    case 'lang': break; // 言語選択は #lang-select の change で処理する
+    case 'lang': break; // マイページの言語選択は #lang-select の change で処理する
+    case 'lang-menu': setLangMenuOpen(!S.langMenuOpen); break;
+    case 'lang-pick': setLangMenuOpen(false); setLang(actEl.dataset.key); break;
     case 'tab': switchRankTab(actEl.dataset.key); break;
     case 'prize-toggle': {
       const id = actEl.dataset.key;
@@ -4064,6 +4086,9 @@ document.addEventListener('input', e => {
     } else if (!S.candQuery && hasClear) hasClear.remove();
     renderCandResults();
   }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && S.langMenuOpen) setLangMenuOpen(false);
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'qr-image-file' && e.target.files && e.target.files[0]) {
