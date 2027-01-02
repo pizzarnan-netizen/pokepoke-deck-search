@@ -29,7 +29,7 @@ const LANGS = [
   { code: 'de', label: 'Deutsch', locale: 'de-DE', img: 'de' },
   { code: 'es', label: 'Español', locale: 'es-ES', img: 'es' },
   { code: 'it', label: 'Italiano', locale: 'it-IT', img: 'it' },
-  { code: 'pt', label: 'Português (Brasil)', locale: 'pt-BR', img: 'pt' },
+  { code: 'pt', label: 'Português (Brasil)', locale: 'pt-BR', img: 'pt', imgAlt: 'pt-br' },
   { code: 'ko', label: '한국어', locale: 'ko-KR', img: 'ko' },
   { code: 'zh-TW', label: '繁體中文', locale: 'zh-TW', img: 'zh-tw' },
 ];
@@ -1328,7 +1328,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
-const APP_VERSION = 'v70';
+const APP_VERSION = 'v71';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
@@ -1612,10 +1612,13 @@ function registerCard(card) {
 }
 function cardImgHtml(card, cls, zoomable) {
   const id = registerCard(card);
+  /* ポルトガル語画像は B4b 以降が pt-br、それ以前が pt（実測）。両方を候補に入れる */
+  const imgLangs = [langInfo().img, langInfo().imgAlt].filter(Boolean);
+  if (card.set && /^(B4b|C)/.test(card.set)) imgLangs.reverse();
   const localized = (card.set && card.number != null)
-    ? `https://game.pokemontcgpocket.app/${langInfo().img}/tcgp/${card.set}/${String(card.number).padStart(3, '0')}/low.webp`
-    : '';
-  const candidates = [...new Set([localized, card.imageJp, card.imageEn].filter(Boolean))];
+    ? imgLangs.map(l => `https://game.pokemontcgpocket.app/${l}/tcgp/${card.set}/${String(card.number).padStart(3, '0')}/low.webp`)
+    : [];
+  const candidates = [...new Set([...localized, card.imageJp, card.imageEn].filter(Boolean))];
   const src = candidates[0] || '';
   const fb = candidates.slice(1).join('|');
   const inner = src
