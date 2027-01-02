@@ -398,11 +398,15 @@ button{-webkit-tap-highlight-color:transparent}
 .lang-btn .sep{opacity:.5;font-weight:400}
 .lang-btn .on{color:var(--accent-ink)}
 .lang-btn:active{background:var(--surface2)}
-html[lang="en"] .env-btn{font-size:clamp(10.5px,3.2vw,12px)}
-html[lang="en"] .tab{font-size:clamp(10.5px,3.2vw,12px)}
-html[lang="en"] .stat-box .lab{font-size:10px}
-html[lang="en"] .energy-pick button{font-size:9px}
-html[lang="en"] .badge-ref{font-size:9px}
+.lang-select{flex:none;max-width:62%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);font-size:16px;font-weight:700;color:var(--text)}
+.lang-select option{background:var(--surface);color:var(--text)}
+html[lang="en"] .env-btn,html[lang="fr"] .env-btn,html[lang="de"] .env-btn,html[lang="es"] .env-btn,html[lang="it"] .env-btn,html[lang="pt"] .env-btn{font-size:clamp(9.5px,2.9vw,11px);line-height:1.15;padding:2px 2px}
+html[lang="en"] .tab,html[lang="fr"] .tab,html[lang="de"] .tab,html[lang="es"] .tab,html[lang="it"] .tab,html[lang="pt"] .tab{font-size:clamp(10.5px,3.2vw,12px)}
+html[lang="en"] .stat-box .lab,html[lang="fr"] .stat-box .lab,html[lang="de"] .stat-box .lab,html[lang="es"] .stat-box .lab,html[lang="it"] .stat-box .lab,html[lang="pt"] .stat-box .lab{font-size:10px}
+html[lang="en"] .energy-pick button,html[lang="fr"] .energy-pick button,html[lang="de"] .energy-pick button,html[lang="es"] .energy-pick button,html[lang="it"] .energy-pick button,html[lang="pt"] .energy-pick button{font-size:9px}
+html[lang="en"] .badge-ref,html[lang="fr"] .badge-ref,html[lang="de"] .badge-ref,html[lang="es"] .badge-ref,html[lang="it"] .badge-ref,html[lang="pt"] .badge-ref{font-size:9px}
+html[lang="en"] .counter-btn,html[lang="fr"] .counter-btn,html[lang="de"] .counter-btn,html[lang="es"] .counter-btn,html[lang="it"] .counter-btn,html[lang="pt"] .counter-btn{font-size:11px;padding:0 8px}
+html[lang="en"] .deck-sub,html[lang="fr"] .deck-sub,html[lang="de"] .deck-sub,html[lang="es"] .deck-sub,html[lang="it"] .deck-sub,html[lang="pt"] .deck-sub{font-size:11px}
 
 /* ---------- マイページ ---------- */
 .my-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px}

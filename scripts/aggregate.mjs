@@ -29,6 +29,7 @@ import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildI18nNames } from './build-i18n-names.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = path.join(ROOT, 'data');
@@ -934,6 +935,14 @@ async function writeCardsCatalog(ctx) {
   });
   await writeJson(path.join(DATA_DIR, 'cards.json'), catalog);
   console.log(`data/cards.json: ${catalog.length}枚`);
+  // 多言語カード名（仏・独・西・伊・葡・韓・繁体字）。取得失敗時は既存ファイルを残す
+  try {
+    const i18n = await buildI18nNames(catalog, fetchJson);
+    await writeJson(path.join(DATA_DIR, 'card-names-i18n.json'), i18n);
+    console.log(`data/card-names-i18n.json: ${Object.keys(i18n.names).length}枚 × ${i18n.langs.length}言語`);
+  } catch (err) {
+    console.log(`多言語カード名の更新に失敗（既存ファイルを使用）: ${err.message}`);
+  }
 }
 
 // ---------------------------------------------------------------------------

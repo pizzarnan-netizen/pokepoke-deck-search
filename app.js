@@ -3,19 +3,44 @@
    データは data/index.json / data/env-{key}.json / data/cards.json を読むだけの静的アプリ。
    QRコード生成は下部の自前実装。読み取りは BarcodeDetector 優先、無ければ同梱 jsQR (Apache-2.0) を遅延読み込み。 */
 
+/* エネルギー名は各言語のTCGタイプ名（TCGdexのタイプ一覧・Bulbapedia等で確認） */
 const ENERGY = [
-  { jp: '草', id: 1, file: 'grass', en: 'Grass' },
-  { jp: '炎', id: 2, file: 'fire', en: 'Fire' },
-  { jp: '水', id: 3, file: 'water', en: 'Water' },
-  { jp: '雷', id: 4, file: 'lightning', en: 'Lightning' },
-  { jp: '超', id: 5, file: 'psychic', en: 'Psychic' },
-  { jp: '闘', id: 6, file: 'fighting', en: 'Fighting' },
-  { jp: '悪', id: 7, file: 'darkness', en: 'Darkness' },
-  { jp: '鋼', id: 8, file: 'metal', en: 'Metal' },
+  { jp: '草', id: 1, file: 'grass', names: { en: 'Grass', fr: 'Plante', de: 'Pflanze', es: 'Planta', it: 'Erba', pt: 'Planta', ko: '풀', 'zh-TW': '草' } },
+  { jp: '炎', id: 2, file: 'fire', names: { en: 'Fire', fr: 'Feu', de: 'Feuer', es: 'Fuego', it: 'Fuoco', pt: 'Fogo', ko: '불꽃', 'zh-TW': '火' } },
+  { jp: '水', id: 3, file: 'water', names: { en: 'Water', fr: 'Eau', de: 'Wasser', es: 'Agua', it: 'Acqua', pt: 'Água', ko: '물', 'zh-TW': '水' } },
+  { jp: '雷', id: 4, file: 'lightning', names: { en: 'Lightning', fr: 'Électrique', de: 'Elektro', es: 'Rayo', it: 'Lampo', pt: 'Elétrico', ko: '번개', 'zh-TW': '雷' } },
+  { jp: '超', id: 5, file: 'psychic', names: { en: 'Psychic', fr: 'Psy', de: 'Psycho', es: 'Psíquico', it: 'Psico', pt: 'Psíquico', ko: '초', 'zh-TW': '超' } },
+  { jp: '闘', id: 6, file: 'fighting', names: { en: 'Fighting', fr: 'Combat', de: 'Kampf', es: 'Lucha', it: 'Lotta', pt: 'Lutador', ko: '격투', 'zh-TW': '鬥' } },
+  { jp: '悪', id: 7, file: 'darkness', names: { en: 'Darkness', fr: 'Obscurité', de: 'Unlicht', es: 'Oscura', it: 'Oscurità', pt: 'Sombrio', ko: '악', 'zh-TW': '惡' } },
+  { jp: '鋼', id: 8, file: 'metal', names: { en: 'Metal', fr: 'Métal', de: 'Metall', es: 'Metálica', it: 'Metallo', pt: 'Metal', ko: '강철', 'zh-TW': '鋼' } },
 ];
 const energyByJp = Object.fromEntries(ENERGY.map(e => [e.jp, e]));
 
-/* ---------------- i18n (日本語 / English) ---------------- */
+/* ---------------- i18n（ポケポケ対応9言語） ----------------
+   日本語・英語・スペイン語（欧州）・フランス語・ドイツ語・イタリア語・
+   ブラジルポルトガル語・韓国語・中国語（繁体字）。公式の対応言語一覧に準拠。
+   カード名（日英以外）は data/card-names-i18n.json（出典:
+   flibustier/pokemon-tcg-pocket-database）を必要時に読み込む。
+   カード画像は game.pokemontcgpocket.app/{lang}/tcgp/{set}/{number}/low.webp */
+const LANGS = [
+  { code: 'ja', label: '日本語', locale: 'ja-JP', img: 'ja' },
+  { code: 'en', label: 'English', locale: 'en-US', img: 'en' },
+  { code: 'fr', label: 'Français', locale: 'fr-FR', img: 'fr' },
+  { code: 'de', label: 'Deutsch', locale: 'de-DE', img: 'de' },
+  { code: 'es', label: 'Español', locale: 'es-ES', img: 'es' },
+  { code: 'it', label: 'Italiano', locale: 'it-IT', img: 'it' },
+  { code: 'pt', label: 'Português (Brasil)', locale: 'pt-BR', img: 'pt' },
+  { code: 'ko', label: '한국어', locale: 'ko-KR', img: 'ko' },
+  { code: 'zh-TW', label: '繁體中文', locale: 'zh-TW', img: 'zh-tw' },
+];
+const LANG_CODES = LANGS.map(l => l.code);
+function normalizeLang(v) {
+  if (!v) return null;
+  const s = String(v).toLowerCase();
+  if (s === 'zh' || s.startsWith('zh-') || s.startsWith('zh_')) return 'zh-TW';
+  const base = s.split(/[-_]/)[0];
+  return LANG_CODES.includes(base) ? base : null;
+}
 const STR = {
   ja: {
     title: 'ポケポケデッキ検索', refresh: '更新', home: 'ホームに戻る', homeBtn: 'ホーム', pastEnv: '過去の環境', currentEnv: '現在の環境',
@@ -285,19 +310,959 @@ const STR = {
       ]],
     ],
   },
+  fr: {
+    title: 'Recherche de decks Poké Pocket', refresh: 'Actualiser', home: 'Retour à l’accueil', homeBtn: 'Accueil', pastEnv: 'Formats passés', currentEnv: 'Format actuel',
+    last7: '7 derniers jours', notGenerated: ' (non généré)', tournaments: n => n + ' tournois', players: n => n + ' joueurs',
+    updated: 'Mise à jour', refreshedMsg: 'Données mises à jour', limitlessResults: 'Résultats des tournois Limitless', top4: 'Top 4', entries: n => n + ' résultats',
+    tabShare: 'Utilisation', tabWin: '% victoires', tabExp: '% espéré', tabMatrix: 'Matrice', tabPrizes: 'Top 4 récents',
+    deckSearchPh: 'Rechercher un deck', clearSearch: 'Effacer la recherche',
+    share: 'Utilisation', winRate: '% victoires', expWin: '% victoires espéré', expected: 'Espéré', expWinShort: '% espéré', ref: 'Réf.',
+    rank: n => '#' + n, back: '‹ Retour',
+    buildTab: 'Deck & variantes', matchTab: 'Matchups',
+    noDecks: 'Aucun deck trouvé', tryOther: 'Essaie une autre recherche.',
+    record: (w, l, d) => `${w}V ${l}D ${d}N`,
+    countOf: (a, b) => `${a} / ${b} decks`, totalCount: b => `${b} decks`,
+    loadFail: 'Impossible de charger les données',
+    loadFailSub: 'data/index.json n’est peut-être pas encore généré, ou la connexion a échoué.',
+    reload: 'Recharger', envNotGen: name => name + ' n’est pas encore généré',
+    envNotGenSub: 'Les données de ce format ne sont pas encore générées. Choisis un autre format.',
+    today: 'Aujourd’hui', yesterday: 'Hier',
+    noPrizes: 'Aucun Top 4 récent', noPrizesSub: 'Les résultats d’hier et d’aujourd’hui apparaîtront ici après agrégation.',
+    cardsCount: n => '×' + n,
+    addDeck: 'Ajouter un deck', none: 'Aucun', games: n => n + ' parties',
+    corner: 'Adv. →<br>Toi ↓', totalWin: 'Total<br>% vict.',
+    legend: '<br>Cases hachurées / en pointillés : moins de 10 parties (référence). Le total est calculé contre les autres decks affichés.',
+    orMore: '%+', range: (a, b) => `${a}–${b} %`, under: n => 'Moins de ' + n + ' %',
+    repBuild: 'Liste de référence', adopt: 'Util.', avg: 'Moy.', inBuild: n => 'Dans la liste ×' + n,
+    repListLabel: 'Choisir une liste primée', repBadge: 'Modèle',
+    repLoading: 'Chargement des listes primées…',
+    repNone: 'La liste des decks primés n’est pas encore disponible. Elle apparaîtra après la prochaine mise à jour automatique.',
+    repFail: 'Impossible de charger les listes primées. Réessaie de l’ouvrir.',
+    buildWin: '% vict. liste', listsPrize: (l, pr) => `${l} listes · ${pr} tops`,
+    placingOf: (players, placing) => `#${placing} sur ${players}`,
+    energyPick: 'Énergie (1 à 3 choix)', reset: 'Réinitialiser', makeQr: 'Générer le QR',
+    candidates: 'Cartes à tester', cutCandidates: 'Cartes à retirer', otherCards: 'Autres cartes',
+    cardSearchPh: 'Rechercher une carte', loadingCards: 'Chargement des cartes…',
+    noCards: 'Aucune carte trouvée', trainer: 'Dresseur', pokemon: 'Pokémon',
+    byGames: 'Par parties', byWin: 'Par % vict.', favored: 'Favorable', unfavored: 'Défavorable', matchCount: n => n,
+    noMatchData: 'Aucune donnée de matchup', close: 'Fermer', savePng: 'Enreg. PNG', qrLongPress: 'Appui long sur le QR pour l’enregistrer',
+    zoomLabel: name => 'Agrandir ' + name, energyAlt: name => 'Énergie ' + name,
+    decrease: 'Diminuer', increase: 'Augmenter', add: 'Ajouter',
+    qrError: name => `QR impossible : aucun numéro QR enregistré pour « ${name} »`,
+    mypage: 'Mon espace', profile: 'Profil', overallWin: '% victoires global',
+    myDecks: 'Mes decks', newDeck: '+ Nouveau deck', noMyDecks: 'Aucun deck pour le moment',
+    noMyDecksSub: 'Touche ☆ dans le classement, crée un deck ou enregistre-le depuis un écran de liste.',
+    recordMatch: 'Enregistrer une partie', win: 'Victoire', lose: 'Défaite', draw: 'Nul',
+    opponent: 'Deck adverse', oppSearchPh: 'Rechercher le deck adverse', other: 'Autre',
+    oppMemoPh: 'Nom du deck adverse (mémo)', recorded: 'Enregistré',
+    deckNamePh: 'Nom du deck', save: 'Enregistrer', saveToMy: 'Enreg. : Mon espace',
+    edit: 'Modifier', deleteDeck: 'Supprimer le deck', confirmDeleteDeck: 'Supprimer ce deck et ses parties enregistrées ?',
+    matchupTable: 'Matchups par adversaire', history: 'Historique des parties', noMatches: 'Aucune partie enregistrée',
+    settings: 'Réglages', appVersion: 'Version', language: 'Langue', darkMode: 'Mode sombre', exportData: 'Exporter', importData: 'Importer',
+    importConfirm: (d, m) => `Importer ${d} decks et ${m} parties ? Les données actuelles seront remplacées.`,
+    importFail: 'Import impossible. Vérifie le fichier.',
+    imported: 'Importé', needName: 'Saisis un nom de deck',
+    needCards: 'Ajoute au moins une carte', deleteMatch: 'Supprimer l’enregistrement',
+    decksCount: n => n + ' decks', matchesCount: n => n + ' parties',
+    editDeck: 'Modifier le deck', newDeckTitle: 'Nouveau deck', vs: 'vs',
+    savedDeck: 'Enregistré', total: 'Total', cardsInDeck: 'Liste',
+    fav: 'Favori', favOn: 'Enregistré',
+    favAdd: name => `Ajouter « ${name} » aux favoris`,
+    favRemove: name => `Retirer « ${name} » des favoris`,
+    confirmFavRemove: (name, n) => `« ${name} » compte ${n} partie${n === 1 ? '' : 's'} enregistrée${n === 1 ? '' : 's'}. Le retirer des favoris supprimera le deck et ses enregistrements. Continuer ?`,
+    exportImportNote: 'Tes decks et enregistrements sont stockés sur cet appareil. Exporte-les avant de changer d’appareil ou de navigateur, puis importe-les sur le nouvel appareil pour les conserver.',
+    myBadge: 'MOI', envDecks: 'Decks méta',
+    myMatrixNote: '<br>La ligne/colonne « MOI » est calculée à partir de tes propres parties.',
+    qrRegister: 'Enregistrer via QR',
+    qrScanNote: 'Scanne le QR code d’un deck du jeu, ou choisis une image comme une capture d’écran.',
+    qrCamera: 'Scanner avec la caméra', qrStopCamera: 'Arrêter l’appareil photo',
+    qrFromImage: 'Lire depuis une image', qrScanning: 'Cadre tout le QR code…',
+    qrLoading: 'Lecture…', qrRescan: 'Scanner à nouveau',
+    qrReadFail: 'QR code illisible. Réessaie dans un endroit lumineux, avec tout le QR code en grand dans le cadre.',
+    qrNotDeck: 'Ce QR code n’est pas un QR code de deck Poké Pocket. Scanne le QR code d’un écran de deck.',
+    qrUnknownCard: nr => `La carte n° ${nr} n’est pas encore enregistrée, ce deck ne peut donc pas être sauvegardé. Elle vient peut-être d’une nouvelle extension.`,
+    qrCameraFail: 'Appareil photo inutilisable. Vérifie l’autorisation, ou lis depuis une image.',
+    qrPreview: 'Deck scanné', qrDeckName: 'Deck QR',
+    qrDuplicate: name => `Un deck avec la même liste, « ${name} », est déjà enregistré.`,
+    qrDuplicateConfirm: name => `Un deck avec la même liste, « ${name} », est déjà enregistré. L’enregistrer quand même comme deck séparé ?`,
+    counterSearch: 'Contres', counterTitle: 'Recherche de contres',
+    counterNote: 'Choisis 1 à 3 decks adverses que tu veux battre',
+    counterPickPh: 'Rechercher des decks adverses', counterSelected: 'Adversaires choisis',
+    counterPrompt: 'Choisis des adversaires pour voir les decks avec les meilleurs % de victoires contre eux.',
+    counterAvg: '% vict. moy.', counterNoData: 'Aucune donnée',
+    counterRemove: name => `Retirer « ${name} »`,
+    helpLabel: 'Données et termes', helpTitle: 'Données et termes',
+    helpSections: [
+      ['À propos des données', [
+        'Agrégation automatique des résultats des tournois Limitless toutes les 6 heures (2 h, 8 h, 14 h, 20 h JST)',
+        'Les types de decks suivent la classification Limitless',
+        'Les decks utilisés par moins de 10 joueurs ne sont pas affichés',
+      ]],
+      ['Taux d’utilisation', [
+        'Part des joueurs du tournoi, dans ce format, qui ont utilisé le deck',
+      ]],
+      ['% de victoires', [
+        'Victoires ÷ (victoires + défaites + nuls). Les nuls comptent au dénominateur',
+      ]],
+      ['% de victoires espéré', [
+        'Chaque % de victoires en matchup est pondéré par le taux d’utilisation du deck adverse',
+        'Plus élevé quand le deck bat les decks rencontrés le plus souvent',
+        'Le % en matchup vaut (victoires + 1) ÷ (parties + 2) : on ajoute une victoire et une défaite pour le rapprocher de 50 %. Moins il y a de parties, plus il est proche de 50 %',
+        'Les miroirs comptent pour 50 %',
+      ]],
+      ['Valeur de référence (Réf.)', [
+        'Affichée pour les decks avec 19 joueurs ou moins, ou moins de 30 parties',
+        'Les données sont limitées : ne prends pas le chiffre au pied de la lettre',
+      ]],
+      ['Liste de référence', [
+        'Choisie selon le nombre de tops avec la même liste, la taille du tournoi et le % de victoires',
+        'Touche ▼ pour passer d’une liste primée à l’autre pour le même deck',
+      ]],
+      ['Cartes à tester / à retirer', [
+        'Les cartes à tester sont toutes les cartes jouées absentes de la liste de référence. Les cartes en 1 exemplaire dans la liste de référence mais à 1,5 en moyenne ou plus sont aussi incluses',
+        'Les cartes à retirer sont celles utilisées à 90 % ou moins, ou dont le nombre moyen est inférieur d’au moins 0,5 à celui de la liste de référence',
+      ]],
+      ['Matrice des matchups', [
+        '◎ 65 % et plus, ○ de 55 % à moins de 65 %, △ de 45 % à moins de 55 %, ▲ de 35 % à moins de 45 %, × moins de 35 %',
+        'Moins de 10 parties : affichage hachuré avec bordure en pointillés',
+        'La colonne de droite est le % de victoires total',
+      ]],
+      ['Recherche de contres', [
+        'Touche « Contres » à côté de la recherche du classement et choisis 1 à 3 decks adverses que tu veux battre',
+        'Les decks sont classés par % de victoires contre tous les adversaires choisis. Le % moyen vaut victoires totales ÷ (victoires + défaites), nuls exclus',
+        'Le classement ajoute une victoire et une défaite pour que les matchups avec très peu de parties ne montent pas trop haut',
+        'Les matchups de moins de 10 parties sont affichés en transparence comme valeurs de référence. Les adversaires choisis eux-mêmes (miroirs) sont exclus des résultats',
+      ]],
+      ['Mon espace', [
+        'Tes decks et enregistrements sont stockés sur cet appareil',
+        'Exporte-les avant de changer d’appareil',
+      ]],
+      ['Ajouter à l’écran d’accueil', [
+        'iPhone (Safari) : bouton Partager → « Sur l’écran d’accueil »',
+        'Android (Chrome) : Menu (︙) → « Ajouter à l’écran d’accueil »',
+        'Ouvrir depuis l’écran d’accueil fonctionne comme une application',
+      ]],
+    ],
+  },
+de: {
+    title: 'Poké Pocket Deck-Suche', refresh: 'Aktualisieren', home: 'Zur Startseite', homeBtn: 'Start', pastEnv: 'Alte Formate', currentEnv: 'Aktuelles Format',
+    last7: 'Letzte 7 Tage', notGenerated: ' (nicht erstellt)', tournaments: n => n + ' Turniere', players: n => n + ' Spieler',
+    updated: 'Aktualisiert', refreshedMsg: 'Auf neueste Daten aktualisiert', limitlessResults: 'Limitless-Ergebnisse', top4: 'Top 4', entries: n => n + ' Einträge',
+    tabShare: 'Nutzung', tabWin: 'Siegquote', tabExp: 'Erw. Quote', tabMatrix: 'Matrix', tabPrizes: 'Neue Top 4',
+    deckSearchPh: 'Decks suchen', clearSearch: 'Suche löschen',
+    share: 'Nutzung', winRate: 'Siegquote', expWin: 'Erwartete Siegquote', expected: 'Erw.', expWinShort: 'Erw. Siegquote', ref: 'Ref.',
+    rank: n => '#' + n, back: '‹ Zurück',
+    buildTab: 'Deck & Wechsel', matchTab: 'Matchups',
+    noDecks: 'Keine Decks gefunden', tryOther: 'Andere Suche versuchen.',
+    record: (w, l, d) => `${w}S ${l}N ${d}U`,
+    countOf: (a, b) => `${a} / ${b} Decks`, totalCount: b => `${b} Decks`,
+    loadFail: 'Daten konnten nicht geladen werden',
+    loadFailSub: 'data/index.json wurde evtl. noch nicht erstellt, oder die Verbindung ist fehlgeschlagen.',
+    reload: 'Neu laden', envNotGen: name => name + ' wurde noch nicht erstellt',
+    envNotGenSub: 'Für dieses Format gibt es noch keine Daten. Bitte ein anderes Format wählen.',
+    today: 'Heute', yesterday: 'Gestern',
+    noPrizes: 'Noch keine neuen Top 4', noPrizesSub: 'Ergebnisse von gestern und heute erscheinen hier nach der Auswertung.',
+    cardsCount: n => '×' + n,
+    addDeck: 'Deck hinzufügen', none: 'Keine', games: n => n + ' Spiele',
+    corner: 'Gegner →<br>Du ↓', totalWin: 'Gesamt<br>Quote',
+    legend: '<br>Schraffierte / gestrichelte Zellen: unter 10 Spiele (Referenz). Gesamtquote gegen die anderen gezeigten Decks.',
+    orMore: '%+', range: (a, b) => `${a}–${b}%`, under: n => 'Unter ' + n + '%',
+    repBuild: 'Muster-Deckliste', adopt: 'Einsatz', avg: 'Ø', inBuild: n => 'Im Deck ×' + n,
+    repListLabel: 'Top-Liste wählen', repBadge: 'Muster',
+    repLoading: 'Top-Listen werden geladen…',
+    repNone: 'Die Liste der platzierten Decks ist noch nicht verfügbar. Sie erscheint nach dem nächsten automatischen Update.',
+    repFail: 'Top-Listen konnten nicht geladen werden. Bitte erneut öffnen.',
+    buildWin: 'Listenquote', listsPrize: (l, pr) => `${l} Listen · ${pr} Platzierungen`,
+    placingOf: (players, placing) => `#${placing} von ${players}`,
+    energyPick: 'Energie (1–3 wählen)', reset: 'Zurücksetzen', makeQr: 'QR erstellen',
+    candidates: 'Wechseloptionen', cutCandidates: 'Streichkandidaten', otherCards: 'Weitere Karten',
+    cardSearchPh: 'Karten suchen', loadingCards: 'Kartenliste wird geladen…',
+    noCards: 'Keine Karten gefunden', trainer: 'Trainer', pokemon: 'Pokémon',
+    byGames: 'Nach Spielen', byWin: 'Nach Siegquote', favored: 'Im Vorteil', unfavored: 'Im Nachteil', matchCount: n => n,
+    noMatchData: 'Keine Matchup-Daten', close: 'Schließen', savePng: 'PNG speichern', qrLongPress: 'QR-Code lange drücken zum Speichern',
+    zoomLabel: name => name + ' vergrößern', energyAlt: name => name + '-Energie',
+    decrease: 'Verringern', increase: 'Erhöhen', add: 'Hinzufügen',
+    qrError: name => `QR kann nicht erstellt werden: Keine QR-Nummer für „${name}“ registriert`,
+    mypage: 'Meine Seite', profile: 'Profil', overallWin: 'Gesamtsiegquote',
+    myDecks: 'Meine Decks', newDeck: '+ Neues Deck', noMyDecks: 'Noch keine Decks',
+    noMyDecksSub: 'Tippe auf ☆ im Ranking, erstelle ein Deck oder speichere es auf einer Deckseite.',
+    recordMatch: 'Spiel eintragen', win: 'Sieg', lose: 'Niederlage', draw: 'Unentschieden',
+    opponent: 'Gegnerdeck', oppSearchPh: 'Gegnerdeck suchen', other: 'Sonstige',
+    oppMemoPh: 'Name des Gegnerdecks (Notiz)', recorded: 'Eingetragen',
+    deckNamePh: 'Deckname', save: 'Speichern', saveToMy: 'Speichern: Meine Seite',
+    edit: 'Bearbeiten', deleteDeck: 'Deck löschen', confirmDeleteDeck: 'Dieses Deck und seine Spielergebnisse löschen?',
+    matchupTable: 'Matchups nach Gegner', history: 'Spielverlauf', noMatches: 'Noch keine Spiele eingetragen',
+    settings: 'Einstellungen', appVersion: 'Version', language: 'Sprache', darkMode: 'Dunkelmodus', exportData: 'Export', importData: 'Import',
+    importConfirm: (d, m) => `${d} Decks und ${m} Spiele importieren? Aktuelle Daten werden ersetzt.`,
+    importFail: 'Import fehlgeschlagen. Bitte Datei prüfen.',
+    imported: 'Importiert', needName: 'Bitte Decknamen eingeben',
+    needCards: 'Bitte mindestens eine Karte hinzufügen', deleteMatch: 'Eintrag löschen',
+    decksCount: n => n + ' Decks', matchesCount: n => n + ' Spiele',
+    editDeck: 'Deck bearbeiten', newDeckTitle: 'Neues Deck', vs: 'vs',
+    savedDeck: 'Gespeichert', total: 'Gesamt', cardsInDeck: 'Deckliste',
+    fav: 'Favorit', favOn: 'Gespeichert',
+    favAdd: name => `„${name}“ zu Favoriten hinzufügen`,
+    favRemove: name => `„${name}“ aus Favoriten entfernen`,
+    confirmFavRemove: (name, n) => `„${name}“ hat ${n} ${n === 1 ? 'eingetragenes Spiel' : 'eingetragene Spiele'}. Beim Entfernen aus den Favoriten werden Deck und Ergebnisse gelöscht. Fortfahren?`,
+    exportImportNote: 'Deine Decks und Ergebnisse sind auf diesem Gerät gespeichert. Exportiere sie vor einem Geräte- oder Browserwechsel und importiere sie auf dem neuen Gerät, um sie zu übernehmen.',
+    myBadge: 'MEIN', envDecks: 'Meta-Decks',
+    myMatrixNote: '<br>Die „MEIN“-Zeile/-Spalte wird aus deinen eigenen Spielergebnissen berechnet.',
+    qrRegister: 'Per QR registrieren',
+    qrScanNote: 'Scanne einen Deck-QR-Code aus dem Spiel oder wähle ein Bild, z. B. einen Screenshot.',
+    qrCamera: 'Mit Kamera scannen', qrStopCamera: 'Kamera stoppen',
+    qrFromImage: 'Aus Bild lesen', qrScanning: 'Gesamten QR-Code ins Bild bringen…',
+    qrLoading: 'Wird gelesen…', qrRescan: 'Erneut scannen',
+    qrReadFail: 'QR-Code konnte nicht gelesen werden. Versuche es bei gutem Licht erneut, mit dem ganzen QR-Code groß im Bild.',
+    qrNotDeck: 'Dieser QR-Code ist kein Poké-Pocket-Deck-QR-Code. Bitte den QR-Code auf einer Deckseite scannen.',
+    qrUnknownCard: nr => `Kartennummer ${nr} ist noch nicht registriert, daher kann dieses Deck nicht gespeichert werden. Sie stammt evtl. aus einer neuen Erweiterung.`,
+    qrCameraFail: 'Kamera konnte nicht verwendet werden. Prüfe die Kameraberechtigung oder lies stattdessen ein Bild ein.',
+    qrPreview: 'Gescanntes Deck', qrDeckName: 'QR-Deck',
+    qrDuplicate: name => `Ein Deck mit gleicher Liste, „${name}“, ist bereits registriert.`,
+    qrDuplicateConfirm: name => `Ein Deck mit gleicher Liste, „${name}“, ist bereits registriert. Trotzdem als separates Deck registrieren?`,
+    counterSearch: 'Konter', counterTitle: 'Konter-Suche',
+    counterNote: 'Wähle 1–3 Gegnerdecks, die du schlagen willst',
+    counterPickPh: 'Gegnerdecks suchen', counterSelected: 'Gewählte Gegner',
+    counterPrompt: 'Wähle Gegner, um die Decks mit den besten Siegquoten gegen sie zu sehen.',
+    counterAvg: 'Ø Siegquote', counterNoData: 'Keine Daten',
+    counterRemove: name => `„${name}“ entfernen`,
+    helpLabel: 'Zu Daten & Begriffen', helpTitle: 'Zu Daten & Begriffen',
+    helpSections: [
+      ['Zu den Daten', [
+        'Alle 6 Stunden automatisch aus Limitless-Turnierergebnissen ausgewertet (2:00, 8:00, 14:00, 20:00 JST)',
+        'Decktypen folgen der Limitless-Einteilung',
+        'Decks mit weniger als 10 Spielern werden nicht angezeigt',
+      ]],
+      ['Nutzungsrate', [
+        'Anteil der Turnierspieler in diesem Format, die das Deck gespielt haben',
+      ]],
+      ['Siegquote', [
+        'Siege ÷ (Siege + Niederlagen + Unentschieden). Unentschieden zählen im Nenner mit',
+      ]],
+      ['Erwartete Siegquote', [
+        'Jede Matchup-Siegquote, gewichtet mit der Nutzungsrate des Gegnerdecks',
+        'Höher, wenn das Deck die am häufigsten gespielten Decks schlägt',
+        'Die Matchup-Siegquote ist (Siege + 1) ÷ (Spiele + 2): Ein Sieg und eine Niederlage werden addiert, um sie Richtung 50% zu ziehen. Matchups mit weniger Spielen liegen näher an 50%',
+        'Mirror-Matches zählen als 50%',
+      ]],
+      ['Referenzwert (Ref.)', [
+        'Bei Decks mit höchstens 19 Spielern oder weniger als 30 Spielen angezeigt',
+        'Die Datenbasis ist klein, also die Zahl nicht für bare Münze nehmen',
+      ]],
+      ['Muster-Deckliste', [
+        'Ausgewählt nach Anzahl der Platzierungen mit gleicher Liste, Turniergröße und Siegquote',
+        'Mit ▼ zwischen platzierten Listen desselben Decks wechseln',
+      ]],
+      ['Wechsel- / Streichkandidaten', [
+        'Wechselkandidaten sind alle gespielten Karten, die nicht in der Musterliste sind. Auch Karten mit 1 Exemplar in der Musterliste, aber im Schnitt 1,5 oder mehr, sind enthalten',
+        'Streichkandidaten sind Karten mit höchstens 90% Einsatz oder deren Durchschnittszahl mindestens 0,5 unter der Zahl in der Musterliste liegt',
+      ]],
+      ['Matchup-Matrix', [
+        '◎ 65%+, ○ 55% bis unter 65%, △ 45% bis unter 55%, ▲ 35% bis unter 45%, × unter 35%',
+        'Unter 10 Spielen schraffiert mit gestricheltem Rahmen',
+        'Die rechteste Spalte ist die Gesamtsiegquote',
+      ]],
+      ['Konter-Suche', [
+        'Tippe neben dem Suchfeld im Ranking auf „Konter“ und wähle 1–3 Gegnerdecks, die du schlagen willst',
+        'Decks werden nach Siegquote gegen alle gewählten Gegner sortiert. Die durchschnittliche Siegquote ist Siege gesamt ÷ (Siege + Niederlagen), ohne Unentschieden',
+        'Bei der Sortierung werden ein Sieg und eine Niederlage addiert, damit Matchups mit sehr wenigen Spielen nicht zu hoch steigen',
+        'Matchups unter 10 Spielen werden blass als Referenzwerte gezeigt. Die gewählten Gegner selbst (Mirror) sind von den Ergebnissen ausgeschlossen',
+      ]],
+      ['Meine Seite', [
+        'Deine Decks und Ergebnisse sind auf diesem Gerät gespeichert',
+        'Vor einem Gerätewechsel exportieren',
+      ]],
+      ['Zum Home-Bildschirm hinzufügen', [
+        'iPhone (Safari): Teilen-Button → „Zum Home-Bildschirm“',
+        'Android (Chrome): Menü (︙) → „Zum Startbildschirm hinzufügen“',
+        'Vom Home-Bildschirm geöffnet, funktioniert es wie eine App',
+      ]],
+    ],
+  },
+  es: {
+    title: 'Buscador de barajas Poké Pocket', refresh: 'Actualizar', home: 'Volver al inicio', homeBtn: 'Inicio', pastEnv: 'Formatos pasados', currentEnv: 'Formato actual',
+    last7: 'Últimos 7 días', notGenerated: ' (sin generar)', tournaments: n => n + ' torneos', players: n => n + ' jugadores',
+    updated: 'Actualizado', refreshedMsg: 'Datos actualizados', limitlessResults: 'Resultados de torneos Limitless', top4: 'Top 4', entries: n => n + ' resultados',
+    tabShare: 'Por uso', tabWin: 'Por % vict.', tabExp: 'Por % esperado', tabMatrix: 'Matriz', tabPrizes: 'Últimos Top 4',
+    deckSearchPh: 'Buscar barajas', clearSearch: 'Borrar búsqueda',
+    share: 'Uso', winRate: '% victorias', expWin: '% victorias esperado', expected: 'Esperado', expWinShort: '% esperado', ref: 'Ref.',
+    rank: n => '#' + n, back: '‹ Volver',
+    buildTab: 'Lista y cambios', matchTab: 'Matchups',
+    noDecks: 'No se han encontrado barajas', tryOther: 'Prueba con otra búsqueda.',
+    record: (w, l, d) => `${w}V ${l}D ${d}E`,
+    countOf: (a, b) => `${a} / ${b} barajas`, totalCount: b => `${b} barajas`,
+    loadFail: 'No se han podido cargar los datos',
+    loadFailSub: 'Es posible que data/index.json aún no se haya generado o que la conexión haya fallado.',
+    reload: 'Recargar', envNotGen: name => name + ' aún no se ha generado',
+    envNotGenSub: 'Los datos de este formato aún no se han generado. Elige otro formato.',
+    today: 'Hoy', yesterday: 'Ayer',
+    noPrizes: 'Aún no hay Top 4 recientes', noPrizesSub: 'Los resultados de ayer y hoy aparecerán aquí cuando se agreguen.',
+    cardsCount: n => '×' + n,
+    addDeck: 'Añadir baraja', none: 'Ninguna', games: n => n + ' partidas',
+    corner: 'Rival →<br>Tú ↓', totalWin: 'Total<br>% vict.',
+    legend: '<br>Casillas rayadas / con borde discontinuo: menos de 10 partidas (referencia). El % total es contra las demás barajas mostradas.',
+    orMore: '%+', range: (a, b) => `${a}–${b}%`, under: n => 'Menos del ' + n + '%',
+    repBuild: 'Lista de referencia', adopt: 'Uso', avg: 'Media', inBuild: n => 'En la lista ×' + n,
+    repListLabel: 'Elegir una lista premiada', repBadge: 'Modelo',
+    repLoading: 'Cargando listas premiadas…',
+    repNone: 'La lista de barajas premiadas aún no está disponible. Aparecerá tras la próxima actualización automática.',
+    repFail: 'No se ha podido cargar la lista de barajas premiadas. Inténtalo de nuevo.',
+    buildWin: '% vict. lista', listsPrize: (l, pr) => `${l} listas · ${pr} tops`,
+    placingOf: (players, placing) => `#${placing} de ${players}`,
+    energyPick: 'Energía (elige 1–3)', reset: 'Restablecer', makeQr: 'Generar QR',
+    candidates: 'Cartas a probar', cutCandidates: 'Cartas a quitar', otherCards: 'Otras cartas',
+    cardSearchPh: 'Buscar cartas', loadingCards: 'Cargando cartas…',
+    noCards: 'No se han encontrado cartas', trainer: 'Entrenador', pokemon: 'Pokémon',
+    byGames: 'Por partidas', byWin: 'Por % vict.', favored: 'Favorable', unfavored: 'Desfavorable', matchCount: n => n,
+    noMatchData: 'Sin datos de matchup', close: 'Cerrar', savePng: 'Guardar PNG', qrLongPress: 'Mantén pulsado el QR para guardarlo',
+    zoomLabel: name => 'Ampliar ' + name, energyAlt: name => 'Energía ' + name,
+    decrease: 'Reducir', increase: 'Aumentar', add: 'Añadir',
+    qrError: name => `No se puede generar el QR: no hay número QR registrado para «${name}»`,
+    mypage: 'Mi página', profile: 'Perfil', overallWin: '% victorias total',
+    myDecks: 'Mis barajas', newDeck: '+ Nueva baraja', noMyDecks: 'Aún no tienes barajas',
+    noMyDecksSub: 'Pulsa ☆ en la clasificación, crea una o guárdala desde una pantalla de lista.',
+    recordMatch: 'Registrar partida', win: 'Victoria', lose: 'Derrota', draw: 'Empate',
+    opponent: 'Baraja rival', oppSearchPh: 'Buscar baraja rival', other: 'Otra',
+    oppMemoPh: 'Nombre de la baraja rival (nota)', recorded: 'Registrado',
+    deckNamePh: 'Nombre de la baraja', save: 'Guardar', saveToMy: 'Guardar: Mi página',
+    edit: 'Editar', deleteDeck: 'Eliminar baraja', confirmDeleteDeck: '¿Eliminar esta baraja y sus partidas registradas?',
+    matchupTable: 'Matchups por rival', history: 'Historial de partidas', noMatches: 'Aún no hay partidas registradas',
+    settings: 'Ajustes', appVersion: 'Versión', language: 'Idioma', darkMode: 'Modo oscuro', exportData: 'Exportar', importData: 'Importar',
+    importConfirm: (d, m) => `¿Importar ${d} barajas y ${m} partidas? Los datos actuales se sustituirán.`,
+    importFail: 'No se ha podido importar. Comprueba el archivo.',
+    imported: 'Importado', needName: 'Escribe un nombre para la baraja',
+    needCards: 'Añade al menos una carta', deleteMatch: 'Eliminar registro',
+    decksCount: n => n + ' barajas', matchesCount: n => n + ' partidas',
+    editDeck: 'Editar baraja', newDeckTitle: 'Nueva baraja', vs: 'vs',
+    savedDeck: 'Guardado', total: 'Total', cardsInDeck: 'Lista',
+    fav: 'Favorita', favOn: 'Guardada',
+    favAdd: name => `Añadir «${name}» a favoritas`,
+    favRemove: name => `Quitar «${name}» de favoritas`,
+    confirmFavRemove: (name, n) => `«${name}» tiene ${n} partida${n === 1 ? '' : 's'} registrada${n === 1 ? '' : 's'}. Al quitarla de favoritas se eliminarán la baraja y sus registros. ¿Continuar?`,
+    exportImportNote: 'Tus barajas y registros se guardan en este dispositivo. Expórtalos antes de cambiar de dispositivo o navegador e impórtalos en el nuevo para conservarlos.',
+    myBadge: 'YO', envDecks: 'Barajas meta',
+    myMatrixNote: '<br>La fila/columna «YO» se calcula a partir de tus propias partidas.',
+    qrRegister: 'Registrar desde QR',
+    qrScanNote: 'Escanea el código QR de una baraja del juego o elige una imagen, como una captura de pantalla.',
+    qrCamera: 'Escanear con la cámara', qrStopCamera: 'Detener cámara',
+    qrFromImage: 'Leer desde imagen', qrScanning: 'Encadra todo el código QR…',
+    qrLoading: 'Leyendo…', qrRescan: 'Escanear de nuevo',
+    qrReadFail: 'No se ha podido leer el código QR. Inténtalo de nuevo con buena luz y con todo el QR grande en el encuadre.',
+    qrNotDeck: 'Este código QR no es de una baraja de Poké Pocket. Escanea el QR de una pantalla de baraja.',
+    qrUnknownCard: nr => `La carta n.º ${nr} aún no está registrada, así que esta baraja no se puede guardar. Puede ser de una expansión nueva.`,
+    qrCameraFail: 'No se ha podido usar la cámara. Comprueba el permiso o lee desde una imagen.',
+    qrPreview: 'Baraja escaneada', qrDeckName: 'Baraja QR',
+    qrDuplicate: name => `Ya hay registrada una baraja con la misma lista: «${name}».`,
+    qrDuplicateConfirm: name => `Ya hay registrada una baraja con la misma lista: «${name}». ¿Registrarla igualmente como baraja aparte?`,
+    counterSearch: 'Counters', counterTitle: 'Buscar counters',
+    counterNote: 'Elige 1–3 barajas rivales a las que quieras ganar',
+    counterPickPh: 'Buscar barajas rivales', counterSelected: 'Rivales elegidos',
+    counterPrompt: 'Elige rivales para ver las barajas con mejor % de victorias contra ellos.',
+    counterAvg: '% vict. medio', counterNoData: 'Sin datos',
+    counterRemove: name => `Quitar «${name}»`,
+    helpLabel: 'Datos y términos', helpTitle: 'Datos y términos',
+    helpSections: [
+      ['Sobre los datos', [
+        'Se agregan automáticamente desde los resultados de torneos Limitless cada 6 horas (2:00, 8:00, 14:00, 20:00 JST)',
+        'Los tipos de baraja siguen la clasificación de Limitless',
+        'No se muestran las barajas usadas por menos de 10 jugadores',
+      ]],
+      ['Tasa de uso', [
+        'Porcentaje de jugadores del torneo en ese formato que usaron la baraja',
+      ]],
+      ['% de victorias', [
+        'Victorias ÷ (victorias + derrotas + empates). Los empates cuentan en el denominador',
+      ]],
+      ['% de victorias esperado', [
+        'Cada % de victorias en un matchup se pondera según la tasa de uso de la baraja rival',
+        'Es mayor cuando la baraja gana a las barajas que más te encuentras',
+        'El % en un matchup es (victorias + 1) ÷ (partidas + 2): se añade una victoria y una derrota para acercarlo al 50%. Cuantas menos partidas, más cerca del 50%',
+        'Los mirrors cuentan como 50%',
+      ]],
+      ['Valor de referencia (Ref.)', [
+        'Se muestra en barajas con 19 jugadores o menos, o con menos de 30 partidas',
+        'Hay pocos datos, así que no tomes la cifra al pie de la letra',
+      ]],
+      ['Lista de referencia', [
+        'Se elige por número de tops con la misma lista, tamaño del torneo y % de victorias',
+        'Pulsa ▼ para cambiar entre listas premiadas de la misma baraja',
+      ]],
+      ['Cartas a probar / a quitar', [
+        'Las cartas a probar son todas las cartas jugadas que no están en la lista de referencia. También se incluyen las que llevan 1 copia en la lista de referencia pero una media de 1,5 o más',
+        'Las cartas a quitar son las de uso del 90% o menos, o cuya media es al menos 0,5 menor que en la lista de referencia',
+      ]],
+      ['Matriz de matchups', [
+        '◎ 65% o más, ○ del 55% a menos del 65%, △ del 45% a menos del 55%, ▲ del 35% a menos del 45%, × menos del 35%',
+        'Menos de 10 partidas se muestra rayado con borde discontinuo',
+        'La columna de la derecha es el % de victorias total',
+      ]],
+      ['Buscar counters', [
+        'Pulsa «Counters» junto al buscador de la clasificación y elige 1–3 barajas rivales a las que quieras ganar',
+        'Las barajas se ordenan por % de victorias contra todos los rivales elegidos. El % medio es victorias totales ÷ (victorias + derrotas), sin empates',
+        'La ordenación añade una victoria y una derrota para que los matchups con muy pocas partidas no suban demasiado',
+        'Los matchups con menos de 10 partidas se muestran atenuados como valores de referencia. Los propios rivales elegidos (mirrors) se excluyen de los resultados',
+      ]],
+      ['Mi página', [
+        'Tus barajas y registros se guardan en este dispositivo',
+        'Expórtalos antes de cambiar de dispositivo',
+      ]],
+      ['Añadir a la pantalla de inicio', [
+        'iPhone (Safari): botón Compartir → «Añadir a pantalla de inicio»',
+        'Android (Chrome): Menú (︙) → «Añadir a pantalla de inicio»',
+        'Al abrirlo desde la pantalla de inicio funciona como una app',
+      ]],
+    ],
+  },
+it: {
+    title: 'Ricerca mazzi Poké Pocket', refresh: 'Aggiorna', home: 'Torna alla home', homeBtn: 'Home', pastEnv: 'Formati passati', currentEnv: 'Formato attuale',
+    last7: 'Ultimi 7 giorni', notGenerated: ' (non generato)', tournaments: n => n + ' tornei', players: n => n + ' giocatori',
+    updated: 'Aggiornato', refreshedMsg: 'Aggiornato con i dati più recenti', limitlessResults: 'Risultati tornei Limitless', top4: 'Top 4', entries: n => n + ' risultati',
+    tabShare: 'Per uso', tabWin: 'Per vittorie', tabExp: 'Vitt. attese', tabMatrix: 'Matrice', tabPrizes: 'Ultime Top 4',
+    deckSearchPh: 'Cerca mazzi', clearSearch: 'Cancella ricerca',
+    share: 'Uso', winRate: '% vittorie', expWin: 'Vittorie attese', expected: 'Attese', expWinShort: 'Vitt. attese', ref: 'Rif.',
+    rank: n => '#' + n, back: '‹ Indietro',
+    buildTab: 'Mazzo e cambi', matchTab: 'Matchup',
+    noDecks: 'Nessun mazzo trovato', tryOther: 'Prova una ricerca diversa.',
+    record: (w, l, d) => `${w}V ${l}S ${d}P`,
+    countOf: (a, b) => `${a} / ${b} mazzi`, totalCount: b => `${b} mazzi`,
+    loadFail: 'Impossibile caricare i dati',
+    loadFailSub: 'data/index.json potrebbe non essere ancora stato generato, oppure la connessione è fallita.',
+    reload: 'Ricarica', envNotGen: name => name + ' non è ancora stato generato',
+    envNotGenSub: 'I dati per questo formato non sono ancora stati generati. Scegli un altro formato.',
+    today: 'Oggi', yesterday: 'Ieri',
+    noPrizes: 'Ancora nessuna Top 4 recente', noPrizesSub: 'I risultati di ieri e oggi appariranno qui dopo l’elaborazione.',
+    cardsCount: n => '×' + n,
+    addDeck: 'Aggiungi mazzo', none: 'Nessuno', games: n => n + ' partite',
+    corner: 'Avv. →<br>Tu ↓', totalWin: 'Totale<br>% vitt.',
+    legend: '<br>Celle tratteggiate / con bordo tratteggiato: meno di 10 partite (riferimento). La % totale è contro gli altri mazzi mostrati.',
+    orMore: '%+', range: (a, b) => `${a}–${b}%`, under: n => 'Sotto ' + n + '%',
+    repBuild: 'Mazzo rappresentativo', adopt: 'Uso', avg: 'Media', inBuild: n => 'Nel mazzo ×' + n,
+    repListLabel: 'Scegli una lista premiata', repBadge: 'Rappr.',
+    repLoading: 'Caricamento liste premiate…',
+    repNone: 'L’elenco delle liste premiate non è ancora disponibile. Apparirà dopo il prossimo aggiornamento automatico.',
+    repFail: 'Impossibile caricare l’elenco delle liste premiate. Prova a riaprirlo.',
+    buildWin: '% vitt. lista', listsPrize: (l, pr) => `${l} liste · ${pr} piazzamenti`,
+    placingOf: (players, placing) => `#${placing} su ${players}`,
+    energyPick: 'Energia (scegli 1–3)', reset: 'Ripristina', makeQr: 'Genera QR',
+    candidates: 'Possibili cambi', cutCandidates: 'Carte da togliere', otherCards: 'Altre carte',
+    cardSearchPh: 'Cerca carte', loadingCards: 'Caricamento elenco carte…',
+    noCards: 'Nessuna carta trovata', trainer: 'Allenatore', pokemon: 'Pokémon',
+    byGames: 'Per partite', byWin: 'Per vittorie', favored: 'Favorevole', unfavored: 'Sfavorevole', matchCount: n => n,
+    noMatchData: 'Nessun dato sui matchup', close: 'Chiudi', savePng: 'Salva PNG', qrLongPress: 'Tieni premuto il QR per salvarlo',
+    zoomLabel: name => 'Ingrandisci ' + name, energyAlt: name => 'Energia ' + name,
+    decrease: 'Diminuisci', increase: 'Aumenta', add: 'Aggiungi',
+    qrError: name => `Impossibile generare il QR: nessun numero QR registrato per «${name}»`,
+    mypage: 'La mia pagina', profile: 'Profilo', overallWin: '% vittorie totale',
+    myDecks: 'I miei mazzi', newDeck: '+ Nuovo mazzo', noMyDecks: 'Ancora nessun mazzo',
+    noMyDecksSub: 'Tocca ☆ nella classifica, creane uno o salvalo da una schermata mazzo.',
+    recordMatch: 'Registra partita', win: 'Vittoria', lose: 'Sconfitta', draw: 'Pareggio',
+    opponent: 'Mazzo avversario', oppSearchPh: 'Cerca mazzo avversario', other: 'Altro',
+    oppMemoPh: 'Nome mazzo avversario (nota)', recorded: 'Registrato',
+    deckNamePh: 'Nome mazzo', save: 'Salva', saveToMy: 'Salva: la mia pagina',
+    edit: 'Modifica', deleteDeck: 'Elimina mazzo', confirmDeleteDeck: 'Eliminare questo mazzo e i suoi risultati?',
+    matchupTable: 'Matchup per avversario', history: 'Cronologia partite', noMatches: 'Nessuna partita registrata',
+    settings: 'Impostazioni', appVersion: 'Versione', language: 'Lingua', darkMode: 'Modalità scura', exportData: 'Esporta', importData: 'Importa',
+    importConfirm: (d, m) => `Importare ${d} mazzi e ${m} partite? I dati attuali saranno sostituiti.`,
+    importFail: 'Importazione non riuscita. Controlla il file.',
+    imported: 'Importato', needName: 'Inserisci un nome per il mazzo',
+    needCards: 'Aggiungi almeno una carta', deleteMatch: 'Elimina registrazione',
+    decksCount: n => n + ' mazzi', matchesCount: n => n + ' partite',
+    editDeck: 'Modifica mazzo', newDeckTitle: 'Nuovo mazzo', vs: 'vs',
+    savedDeck: 'Salvato', total: 'Totale', cardsInDeck: 'Mazzo',
+    fav: 'Preferito', favOn: 'Salvato',
+    favAdd: name => `Aggiungi «${name}» ai preferiti`,
+    favRemove: name => `Rimuovi «${name}» dai preferiti`,
+    confirmFavRemove: (name, n) => `«${name}» ha ${n} ${n === 1 ? 'partita registrata' : 'partite registrate'}. Rimuovendolo dai preferiti, il mazzo e i risultati saranno eliminati. Continuare?`,
+    exportImportNote: 'I tuoi mazzi e risultati sono salvati su questo dispositivo. Esportali prima di cambiare dispositivo o browser, poi importali sul nuovo dispositivo per trasferirli.',
+    myBadge: 'MIO', envDecks: 'Mazzi meta',
+    myMatrixNote: '<br>La riga/colonna «MIO» è calcolata dai tuoi risultati.',
+    qrRegister: 'Registra da QR',
+    qrScanNote: 'Scansiona un codice QR mazzo dal gioco, oppure scegli un’immagine come uno screenshot.',
+    qrCamera: 'Scansiona con fotocamera', qrStopCamera: 'Ferma fotocamera',
+    qrFromImage: 'Leggi da immagine', qrScanning: 'Inquadra tutto il codice QR…',
+    qrLoading: 'Lettura…', qrRescan: 'Scansiona di nuovo',
+    qrReadFail: 'Impossibile leggere il codice QR. Riprova con buona luce, con tutto il QR grande nell’inquadratura.',
+    qrNotDeck: 'Questo codice QR non è un QR mazzo di Poké Pocket. Scansiona il codice QR di una schermata mazzo.',
+    qrUnknownCard: nr => `Il numero carta ${nr} non è ancora registrato, quindi questo mazzo non può essere salvato. Potrebbe provenire da una nuova espansione.`,
+    qrCameraFail: 'Impossibile usare la fotocamera. Controlla il permesso della fotocamera oppure leggi da un’immagine.',
+    qrPreview: 'Mazzo scansionato', qrDeckName: 'Mazzo QR',
+    qrDuplicate: name => `Un mazzo con la stessa lista, «${name}», è già registrato.`,
+    qrDuplicateConfirm: name => `Un mazzo con la stessa lista, «${name}», è già registrato. Registrarlo comunque come mazzo separato?`,
+    counterSearch: 'Counter', counterTitle: 'Ricerca counter',
+    counterNote: 'Scegli 1–3 mazzi avversari da battere',
+    counterPickPh: 'Cerca mazzi avversari', counterSelected: 'Avversari scelti',
+    counterPrompt: 'Scegli gli avversari per vedere i mazzi con le migliori % di vittorie contro di loro.',
+    counterAvg: '% vitt. media', counterNoData: 'Nessun dato',
+    counterRemove: name => `Rimuovi «${name}»`,
+    helpLabel: 'Dati e termini', helpTitle: 'Dati e termini',
+    helpSections: [
+      ['Sui dati', [
+        'Elaborati automaticamente dai risultati dei tornei Limitless ogni 6 ore (2:00, 8:00, 14:00, 20:00 JST)',
+        'I tipi di mazzo seguono la classificazione Limitless',
+        'I mazzi usati da meno di 10 giocatori non vengono mostrati',
+      ]],
+      ['Tasso di utilizzo', [
+        'Quota dei giocatori del torneo in quel formato che hanno usato il mazzo',
+      ]],
+      ['% di vittorie', [
+        'Vittorie ÷ (vittorie + sconfitte + pareggi). I pareggi contano nel denominatore',
+      ]],
+      ['Vittorie attese', [
+        'Ogni % di vittorie nei matchup, ponderata con il tasso di utilizzo del mazzo avversario',
+        'Più alta quando il mazzo batte i mazzi incontrati più spesso',
+        'La % di vittorie nel matchup è (vittorie + 1) ÷ (partite + 2), aggiungendo una vittoria e una sconfitta per avvicinarla al 50%. I matchup con meno partite restano più vicini al 50%',
+        'I mirror contano come 50%',
+      ]],
+      ['Valore di riferimento (Rif.)', [
+        'Mostrato per mazzi con 19 giocatori o meno, oppure meno di 30 partite',
+        'I dati sono limitati, quindi non prendere il numero alla lettera',
+      ]],
+      ['Mazzo rappresentativo', [
+        'Scelto in base al numero di piazzamenti con la stessa lista, alla dimensione del torneo e alla % di vittorie',
+        'Tocca ▼ per passare tra le liste premiate dello stesso mazzo',
+      ]],
+      ['Possibili cambi / carte da togliere', [
+        'I possibili cambi sono tutte le carte giocate non presenti nella lista rappresentativa. Sono incluse anche le carte con 1 copia nella lista rappresentativa ma una media di 1,5 o più',
+        'Le carte da togliere sono quelle con utilizzo pari o inferiore al 90%, oppure con numero medio inferiore di almeno 0,5 rispetto alla lista rappresentativa',
+      ]],
+      ['Matrice dei matchup', [
+        '◎ 65%+, ○ da 55% a meno del 65%, △ da 45% a meno del 55%, ▲ da 35% a meno del 45%, × sotto il 35%',
+        'Meno di 10 partite mostrato tratteggiato con bordo tratteggiato',
+        'La colonna più a destra è la % di vittorie totale',
+      ]],
+      ['Ricerca counter', [
+        'Tocca «Counter» accanto alla casella di ricerca della classifica e scegli 1–3 mazzi avversari da battere',
+        'I mazzi sono ordinati per % di vittorie contro tutti gli avversari scelti. La % media è vittorie totali ÷ (vittorie + sconfitte), esclusi i pareggi',
+        'L’ordinamento aggiunge una vittoria e una sconfitta, così i matchup con pochissime partite non salgono troppo',
+        'I matchup con meno di 10 partite sono mostrati sbiaditi come valori di riferimento. Gli avversari scelti stessi (mirror) sono esclusi dai risultati',
+      ]],
+      ['La mia pagina', [
+        'I tuoi mazzi e risultati sono salvati su questo dispositivo',
+        'Esporta prima di cambiare dispositivo',
+      ]],
+      ['Aggiungi alla schermata Home', [
+        'iPhone (Safari): pulsante Condividi → «Aggiungi alla schermata Home»',
+        'Android (Chrome): Menu (︙) → «Aggiungi a schermata Home»',
+        'Aperto dalla schermata Home, funziona come un’app',
+      ]],
+    ],
+  },
+  pt: {
+    title: 'Busca de Decks Poké Pocket', refresh: 'Atualizar', home: 'Voltar ao início', homeBtn: 'Início', pastEnv: 'Formatos antigos', currentEnv: 'Formato atual',
+    last7: 'Últimos 7 dias', notGenerated: ' (não gerado)', tournaments: n => n + ' torneios', players: n => n + ' jogadores',
+    updated: 'Atualizado', refreshedMsg: 'Atualizado com os dados mais recentes', limitlessResults: 'Resultados de torneios Limitless', top4: 'Top 4', entries: n => n + ' registros',
+    tabShare: 'Uso', tabWin: 'Vit. %', tabExp: 'Vit. esp.', tabMatrix: 'Matriz', tabPrizes: 'Top 4',
+    deckSearchPh: 'Buscar decks', clearSearch: 'Limpar busca',
+    share: 'Uso', winRate: 'Vitórias', expWin: 'Vitória esperada', expected: 'Esp.', expWinShort: 'Vit. esp.', ref: 'Ref.',
+    rank: n => '#' + n, back: '‹ Voltar',
+    buildTab: 'Lista e trocas', matchTab: 'Confrontos',
+    noDecks: 'Nenhum deck encontrado', tryOther: 'Tente outra busca.',
+    record: (w, l, d) => `${w}V ${l}D ${d}E`,
+    countOf: (a, b) => `${a} / ${b} decks`, totalCount: b => `${b} decks`,
+    loadFail: 'Não foi possível carregar os dados',
+    loadFailSub: 'data/index.json pode ainda não ter sido gerado, ou a conexão falhou.',
+    reload: 'Recarregar', envNotGen: name => name + ' ainda não foi gerado',
+    envNotGenSub: 'Os dados deste formato ainda não foram gerados. Escolha outro formato.',
+    today: 'Hoje', yesterday: 'Ontem',
+    noPrizes: 'Ainda não há Top 4 recente', noPrizesSub: 'Os resultados de ontem e hoje aparecerão aqui após a coleta.',
+    cardsCount: n => '×' + n,
+    addDeck: 'Adicionar deck', none: 'Nenhum', games: n => n + ' partidas',
+    corner: 'Oponente →<br>Você ↓', totalWin: 'Vit. %<br>total',
+    legend: '<br>Células hachuradas / tracejadas: menos de 10 partidas (referência). A % total é contra os outros decks exibidos.',
+    orMore: '%+', range: (a, b) => `${a}–${b}%`, under: n => 'Menos de ' + n + '%',
+    repBuild: 'Lista representativa', adopt: 'Uso', avg: 'Média', inBuild: n => 'Na lista ×' + n,
+    repListLabel: 'Escolher lista premiada', repBadge: 'Repr.',
+    repLoading: 'Carregando listas premiadas…',
+    repNone: 'A lista de listas premiadas ainda não está disponível. Ela aparecerá após a próxima atualização automática.',
+    repFail: 'Não foi possível carregar as listas premiadas. Tente abrir novamente.',
+    buildWin: 'Vit. % da lista', listsPrize: (l, pr) => `${l} listas · ${pr} premiações`,
+    placingOf: (players, placing) => `#${placing} de ${players}`,
+    energyPick: 'Energia (escolha 1–3)', reset: 'Redefinir', makeQr: 'Gerar QR',
+    candidates: 'Opções de troca', cutCandidates: 'Opções de corte', otherCards: 'Outras cartas',
+    cardSearchPh: 'Buscar cartas', loadingCards: 'Carregando lista de cartas…',
+    noCards: 'Nenhuma carta encontrada', trainer: 'Treinador', pokemon: 'Pokémon',
+    byGames: 'Por partidas', byWin: 'Por vit. %', favored: 'Favorável', unfavored: 'Desfavorável', matchCount: n => n,
+    noMatchData: 'Sem dados de confronto', close: 'Fechar', savePng: 'Salvar PNG', qrLongPress: 'Pressione e segure o QR para salvar',
+    zoomLabel: name => 'Ampliar ' + name, energyAlt: name => 'Energia ' + name,
+    decrease: 'Diminuir', increase: 'Aumentar', add: 'Adicionar',
+    qrError: name => `Não foi possível gerar o QR: nenhum número de QR registrado para “${name}”`,
+    mypage: 'Minha página', profile: 'Perfil', overallWin: 'Vitórias no geral',
+    myDecks: 'Meus decks', newDeck: '+ Novo deck', noMyDecks: 'Nenhum deck ainda',
+    noMyDecksSub: 'Toque em ☆ no ranking, crie um deck ou salve a partir de uma lista.',
+    recordMatch: 'Registrar partida', win: 'Vitória', lose: 'Derrota', draw: 'Empate',
+    opponent: 'Deck oponente', oppSearchPh: 'Buscar deck oponente', other: 'Outro',
+    oppMemoPh: 'Nome do deck oponente (anotação)', recorded: 'Registrado',
+    deckNamePh: 'Nome do deck', save: 'Salvar', saveToMy: 'Salvar na minha página',
+    edit: 'Editar', deleteDeck: 'Excluir deck', confirmDeleteDeck: 'Excluir este deck e seus registros de partidas?',
+    matchupTable: 'Confrontos por oponente', history: 'Histórico de partidas', noMatches: 'Nenhuma partida registrada ainda',
+    settings: 'Configurações', appVersion: 'Versão', language: 'Idioma', darkMode: 'Modo escuro', exportData: 'Exportar', importData: 'Importar',
+    importConfirm: (d, m) => `Importar ${d} decks e ${m} partidas? Os dados atuais serão substituídos.`,
+    importFail: 'Não foi possível importar. Verifique o arquivo.',
+    imported: 'Importado', needName: 'Informe um nome para o deck',
+    needCards: 'Adicione pelo menos uma carta', deleteMatch: 'Excluir registro',
+    decksCount: n => n + ' decks', matchesCount: n => n + ' partidas',
+    editDeck: 'Editar deck', newDeckTitle: 'Novo deck', vs: 'vs.',
+    savedDeck: 'Salvo', total: 'Total', cardsInDeck: 'Lista',
+    fav: 'Favorito', favOn: 'Salvo',
+    favAdd: name => `Adicionar “${name}” aos favoritos`,
+    favRemove: name => `Remover “${name}” dos favoritos`,
+    confirmFavRemove: (name, n) => `“${name}” tem ${n} registro${n === 1 ? '' : 's'} de partida. Remover dos favoritos excluirá o deck e seus registros. Continuar?`,
+    exportImportNote: 'Seus decks e registros ficam salvos neste aparelho. Exporte antes de trocar de aparelho ou navegador e importe no novo aparelho para levá-los com você.',
+    myBadge: 'MEU', envDecks: 'Decks do meta',
+    myMatrixNote: '<br>A linha/coluna “MEU” é calculada a partir dos seus próprios registros.',
+    qrRegister: 'Registrar por QR',
+    qrScanNote: 'Leia um QR code de deck do jogo ou escolha uma imagem, como uma captura de tela.',
+    qrCamera: 'Ler com a câmera', qrStopCamera: 'Parar câmera',
+    qrFromImage: 'Ler de imagem', qrScanning: 'Enquadre todo o QR code…',
+    qrLoading: 'Lendo…', qrRescan: 'Ler novamente',
+    qrReadFail: 'Não foi possível ler um QR code. Tente de novo em local bem iluminado, com todo o QR code grande no quadro.',
+    qrNotDeck: 'Este QR code não é de um deck do Poké Pocket. Leia o QR code da tela de um deck.',
+    qrUnknownCard: nr => `A carta número ${nr} ainda não está registrada, então este deck não pode ser salvo. Pode ser de uma nova expansão.`,
+    qrCameraFail: 'Não foi possível usar a câmera. Verifique a permissão da câmera ou leia de uma imagem.',
+    qrPreview: 'Deck lido', qrDeckName: 'Deck QR',
+    qrDuplicate: name => `Um deck com a mesma lista, “${name}”, já está registrado.`,
+    qrDuplicateConfirm: name => `Um deck com a mesma lista, “${name}”, já está registrado. Registrar mesmo assim como um deck separado?`,
+    counterSearch: 'Counters', counterTitle: 'Busca de counters',
+    counterNote: 'Escolha de 1 a 3 decks oponentes que você quer vencer',
+    counterPickPh: 'Buscar decks oponentes', counterSelected: 'Oponentes selecionados',
+    counterPrompt: 'Escolha oponentes para ver os decks com as melhores % de vitória contra eles.',
+    counterAvg: 'Vit. % média', counterNoData: 'Sem dados',
+    counterRemove: name => `Remover “${name}”`,
+    helpLabel: 'Sobre os dados e termos', helpTitle: 'Sobre os dados e termos',
+    helpSections: [
+      ['Sobre os dados', [
+        'Coletados automaticamente dos resultados de torneios Limitless a cada 6 horas (2:00, 8:00, 14:00, 20:00 JST)',
+        'Os tipos de deck seguem a classificação da Limitless',
+        'Decks usados por menos de 10 jogadores não são exibidos',
+      ]],
+      ['Taxa de uso', [
+        'Parcela dos jogadores do torneio naquele formato que usaram o deck',
+      ]],
+      ['% de vitórias', [
+        'Vitórias ÷ (vitórias + derrotas + empates). Os empates entram no denominador',
+      ]],
+      ['% de vitória esperada', [
+        'Cada % de vitória em confronto é ponderada pela taxa de uso do deck oponente',
+        'É maior quando o deck vence os decks enfrentados com mais frequência',
+        'A % em confronto é (vitórias + 1) ÷ (partidas + 2), somando uma vitória e uma derrota para puxá-la para 50%. Confrontos com menos partidas ficam mais perto de 50%',
+        'Espelhos (mirror) contam como 50%',
+      ]],
+      ['Valor de referência (Ref.)', [
+        'Exibido em decks com 19 jogadores ou menos, ou menos de 30 partidas',
+        'Os dados são limitados, então não leve o número ao pé da letra',
+      ]],
+      ['Lista representativa', [
+        'Escolhida pelo número de premiações com a mesma lista, tamanho do torneio e % de vitórias',
+        'Toque em ▼ para alternar entre listas premiadas do mesmo deck',
+      ]],
+      ['Opções de troca / corte', [
+        'As opções de troca são todas as cartas jogadas que não estão na lista representativa. Cartas com 1 cópia na lista representativa, mas média de 1,5 ou mais, também entram',
+        'As opções de corte são cartas com uso de 90% ou menos, ou cuja média é pelo menos 0,5 menor que a quantidade na lista representativa',
+      ]],
+      ['Matriz de confrontos', [
+        '◎ 65% ou mais, ○ 55% a menos de 65%, △ 45% a menos de 55%, ▲ 35% a menos de 45%, × menos de 35%',
+        'Menos de 10 partidas: hachurado com borda tracejada',
+        'A coluna da direita é a % de vitórias total',
+      ]],
+      ['Busca de counters', [
+        'Toque em “Counters” ao lado da busca do ranking e escolha de 1 a 3 decks oponentes que você quer vencer',
+        'Os decks são ordenados pela % de vitórias contra todos os oponentes selecionados. A % média é o total de vitórias ÷ (vitórias + derrotas), sem empates',
+        'A ordenação soma uma vitória e uma derrota para confrontos com pouquíssimas partidas não subirem demais',
+        'Confrontos com menos de 10 partidas aparecem esmaecidos como referência. Os próprios oponentes selecionados (espelhos) ficam fora dos resultados',
+      ]],
+      ['Minha página', [
+        'Seus decks e registros ficam salvos neste aparelho',
+        'Exporte antes de trocar de aparelho',
+      ]],
+      ['Adicionar à tela inicial', [
+        'iPhone (Safari): botão Compartilhar → “Adicionar à Tela de Início”',
+        'Android (Chrome): Menu (︙) → “Adicionar à tela inicial”',
+        'Abrir pela tela inicial funciona como um app',
+      ]],
+    ],
+  },
+  ko: {
+    title: 'Poké Pocket 덱 검색', refresh: '새로고침', home: '홈으로 돌아가기', homeBtn: '홈', pastEnv: '과거 환경', currentEnv: '현재 환경',
+    last7: '최근 7일', notGenerated: ' (미생성)', tournaments: n => n + '개 대회', players: n => n + '명',
+    updated: '업데이트', refreshedMsg: '최신 데이터로 업데이트했습니다', limitlessResults: 'Limitless 대회 결과', top4: 'TOP 4', entries: n => n + '건',
+    tabShare: '사용률순', tabWin: '승률순', tabExp: '기대승률순', tabMatrix: '매트릭스', tabPrizes: '최신 입상',
+    deckSearchPh: '덱 검색', clearSearch: '검색 지우기',
+    share: '사용률', winRate: '승률', expWin: '환경 기대승률', expected: '기대', expWinShort: '기대승률', ref: '참고',
+    rank: n => n + '위', back: '‹ 뒤로',
+    buildTab: '구축·교체 후보', matchTab: '상성표',
+    noDecks: '해당하는 덱이 없습니다', tryOther: '검색 조건을 바꿔 보세요.',
+    record: (w, l, d) => `${w}승 ${l}패 ${d}무`,
+    countOf: (a, b) => `${a}건 / 전체 ${b}건`, totalCount: b => `전체 ${b}건`,
+    loadFail: '데이터를 불러오지 못했습니다',
+    loadFailSub: 'data/index.json이 아직 생성되지 않았거나 통신에 실패했습니다.',
+    reload: '다시 불러오기', envNotGen: name => name + '은(는) 아직 생성되지 않았습니다',
+    envNotGenSub: '이 환경의 집계 데이터는 아직 생성되지 않았습니다. 다른 환경을 선택해 주세요.',
+    today: '오늘', yesterday: '어제',
+    noPrizes: '최신 입상이 아직 없습니다', noPrizesSub: '어제와 오늘의 대회 결과가 집계되면 표시됩니다.',
+    cardsCount: n => n + '장',
+    addDeck: '덱 추가', none: '없음', games: n => n + '전',
+    corner: '상대 →<br>자신 ↓', totalWin: '합산<br>승률',
+    legend: '<br>빗금+점선 테두리는 10전 미만(참고값). 합산 승률은 표시 중인 다른 덱과의 합계입니다.',
+    orMore: '% 이상', range: (a, b) => `${a}% 이상 ${b}% 미만`, under: n => n + '% 미만',
+    repBuild: '대표 구축', adopt: '채용률', avg: '평균', inBuild: n => '구축 내 ' + n + '장',
+    repListLabel: '입상 구축에서 선택', repBadge: '대표',
+    repLoading: '입상 구축을 불러오는 중…',
+    repNone: '입상 구축 목록이 아직 없습니다. 다음 자동 집계 후 표시됩니다.',
+    repFail: '입상 구축 목록을 불러오지 못했습니다. 다시 열어 보세요.',
+    buildWin: '구축 승률', listsPrize: (l, pr) => `사용 ${l}·입상 ${pr}`,
+    placingOf: (players, placing) => `${players}명 중 ${placing}위`,
+    energyPick: '에너지 선택 (1~3종)', reset: '되돌리기', makeQr: 'QR 코드 생성',
+    candidates: '교체 후보', cutCandidates: '뺄 후보', otherCards: '그 밖의 카드',
+    cardSearchPh: '카드 검색', loadingCards: '카드 목록을 불러오는 중…',
+    noCards: '해당하는 카드가 없습니다', trainer: '트레이너', pokemon: '포켓몬',
+    byGames: '경기 수순', byWin: '승률순', favored: '유리', unfavored: '불리', matchCount: n => n,
+    noMatchData: '대전 데이터가 없습니다', close: '닫기', savePng: 'PNG 저장', qrLongPress: 'QR을 길게 눌러도 저장할 수 있습니다',
+    zoomLabel: name => name + ' 확대', energyAlt: name => name + ' 에너지',
+    decrease: '줄이기', increase: '늘리기', add: '추가',
+    qrError: name => `“${name}”의 QR용 번호가 등록되지 않아 생성할 수 없습니다`,
+    mypage: '마이페이지', profile: '프로필', overallWin: '종합 승률',
+    myDecks: '내 덱', newDeck: '+ 새 덱 등록', noMyDecks: '아직 덱이 없습니다',
+    noMyDecksSub: '랭킹의 ☆, 새 덱 등록, 또는 구축 화면에서 저장할 수 있습니다.',
+    recordMatch: '전적 기록', win: '승리', lose: '패배', draw: '무승부',
+    opponent: '상대 덱', oppSearchPh: '상대 덱 검색', other: '기타',
+    oppMemoPh: '상대 덱 이름 (메모)', recorded: '기록했습니다',
+    deckNamePh: '덱 이름', save: '저장', saveToMy: '마이페이지에 저장',
+    edit: '편집', deleteDeck: '덱 삭제', confirmDeleteDeck: '이 덱과 전적을 삭제하시겠습니까?',
+    matchupTable: '상대별 상성', history: '대전 기록', noMatches: '아직 대전 기록이 없습니다',
+    settings: '설정', appVersion: '버전', language: '언어', darkMode: '다크 모드', exportData: '내보내기', importData: '가져오기',
+    importConfirm: (d, m) => `덱 ${d}건·전적 ${m}건을 불러옵니다. 현재 데이터는 교체됩니다. 계속하시겠습니까?`,
+    importFail: '불러오지 못했습니다. 파일을 확인해 주세요.',
+    imported: '불러왔습니다', needName: '덱 이름을 입력해 주세요',
+    needCards: '카드를 1장 이상 넣어 주세요', deleteMatch: '기록 삭제',
+    decksCount: n => '덱 ' + n + '건', matchesCount: n => n + '전',
+    editDeck: '덱 편집', newDeckTitle: '새 덱 등록', vs: 'vs',
+    savedDeck: '저장했습니다', total: '합계', cardsInDeck: '구축',
+    fav: '즐겨찾기', favOn: '등록됨',
+    favAdd: name => `“${name}”을(를) 즐겨찾기에 등록`,
+    favRemove: name => `“${name}”의 즐겨찾기 해제`,
+    confirmFavRemove: (name, n) => `“${name}”에는 전적이 ${n}건 있습니다. 즐겨찾기를 해제하면 덱과 전적이 삭제됩니다. 계속하시겠습니까?`,
+    exportImportNote: '덱과 전적은 이 기기에 저장되어 있습니다. 기기나 브라우저를 바꾸기 전에 내보내고, 새 기기에서 가져오면 이어서 사용할 수 있습니다.',
+    myBadge: '마이', envDecks: '환경 덱',
+    myMatrixNote: '<br>“마이” 행·열은 자신의 전적으로 계산합니다.',
+    qrRegister: 'QR로 등록',
+    qrScanNote: '게임 내 덱 QR 코드를 읽습니다. 카메라로 읽거나 스크린샷 같은 이미지를 선택해 주세요.',
+    qrCamera: '카메라로 읽기', qrStopCamera: '카메라 중지',
+    qrFromImage: '이미지에서 읽기', qrScanning: 'QR 코드 전체가 들어오게 비춰 주세요…',
+    qrLoading: '읽는 중…', qrRescan: '다시 읽기',
+    qrReadFail: 'QR 코드를 읽지 못했습니다. 밝은 곳에서 QR 전체가 크게 들어오게 하여 다시 시도해 주세요.',
+    qrNotDeck: '이 QR 코드는 Poké Pocket 덱 QR이 아닙니다. 덱 화면의 QR 코드를 읽어 주세요.',
+    qrUnknownCard: nr => `카드 번호 ${nr}가 등록되지 않아 이 덱은 등록할 수 없습니다. 새 확장팩의 카드일 수 있습니다.`,
+    qrCameraFail: '카메라를 사용할 수 없었습니다. 카메라 권한을 확인하거나 이미지에서 읽어 주세요.',
+    qrPreview: '읽은 덱', qrDeckName: 'QR 덱',
+    qrDuplicate: name => `같은 구축의 “${name}”이(가) 이미 등록되어 있습니다.`,
+    qrDuplicateConfirm: name => `같은 구축의 “${name}”이(가) 이미 등록되어 있습니다. 그래도 별도 덱으로 등록하시겠습니까?`,
+    counterSearch: '대책 검색', counterTitle: '대책 검색',
+    counterNote: '이기고 싶은 상대 덱을 1~3개 선택해 주세요',
+    counterPickPh: '상대 덱 검색', counterSelected: '선택 중인 상대',
+    counterPrompt: '상대를 선택하면 그 상대에게 강한 덱을 승률순으로 표시합니다.',
+    counterAvg: '평균 승률', counterNoData: '데이터 없음',
+    counterRemove: name => `“${name}” 제외`,
+    helpLabel: '데이터와 용어 설명', helpTitle: '데이터와 용어 설명',
+    helpSections: [
+      ['데이터에 대하여', [
+        'Limitless 대회 결과에서 6시간마다 자동 집계합니다 (2시·8시·14시·20시 JST)',
+        '덱 타입 분류는 Limitless 기준입니다',
+        '사용자 10명 미만인 덱은 표시되지 않습니다',
+      ]],
+      ['사용률', [
+        '그 환경의 대회 참가자 중 해당 덱을 사용한 사람의 비율입니다',
+      ]],
+      ['승률', [
+        '승리 ÷ (승리 + 패배 + 무승부)입니다. 무승부도 분모에 들어갑니다',
+      ]],
+      ['환경 기대승률', [
+        '대면별 승률을 상대 덱의 사용률에 따라 가중 평균한 값입니다',
+        '자주 만나는 덱을 이길수록 높아집니다',
+        '대면 승률은 (승리 + 1) ÷ (경기 수 + 2)로, 1승 1패를 더해 50%에 가깝게 조정합니다. 경기 수가 적은 대면일수록 50%에 가까워집니다',
+        '미러전은 50%로 계산합니다',
+      ]],
+      ['참고값', [
+        '사용자 19명 이하이거나 30전 미만인 덱에 표시됩니다',
+        '데이터가 적으므로 숫자를 그대로 믿지 마세요',
+      ]],
+      ['대표 구축', [
+        '같은 구축으로 입상한 수·대회 규모·승률로 선택합니다',
+        '▼에서 같은 덱의 입상 구축을 바꿔 볼 수 있습니다',
+      ]],
+      ['교체 후보·뺄 후보', [
+        '교체 후보는 대표 구축에 없는 채용 카드 전체입니다. 대표 구축 1장이면서 평균 1.5장 이상인 카드도 섞여 있습니다',
+        '뺄 후보는 채용률 90% 이하이거나, 평균 장수가 대표 구축보다 0.5장 이상 적은 카드입니다',
+      ]],
+      ['상성 매트릭스', [
+        '◎ 65% 이상, ○ 55% 이상 65% 미만, △ 45% 이상 55% 미만, ▲ 35% 이상 45% 미만, × 35% 미만',
+        '10전 미만은 빗금+점선으로 표시됩니다',
+        '오른쪽 끝은 합산 승률입니다',
+      ]],
+      ['대책 검색', [
+        '랭킹 검색창 옆의 “대책 검색”에서 이기고 싶은 상대 덱을 1~3개 선택할 수 있습니다',
+        '선택한 상대 전체에 대한 승률이 높은 순으로 덱을 정렬합니다. 평균 승률은 합계 승리 ÷ (승리 + 패배)로, 무승부는 제외합니다',
+        '경기 수가 적은 대면이 지나치게 상위에 오지 않도록 1승 1패를 더해 조정합니다',
+        '10전 미만인 대면은 참고값으로 옅게 표시합니다. 선택한 상대 자체(미러전)는 결과에서 제외합니다',
+      ]],
+      ['마이페이지', [
+        '덱과 전적은 이 기기에 저장되어 있습니다',
+        '기기를 바꾸기 전에 내보내 주세요',
+      ]],
+      ['홈 화면에 추가', [
+        'iPhone (Safari): 공유 버튼 → “홈 화면에 추가”',
+        'Android (Chrome): 메뉴 (︙) → “홈 화면에 추가”',
+        '홈 화면에서 열면 앱처럼 사용할 수 있습니다',
+      ]],
+    ],
+  },
+  'zh-TW': {
+    title: 'Poké Pocket 牌組搜尋', refresh: '更新', home: '回到首頁', homeBtn: '首頁', pastEnv: '過去環境', currentEnv: '目前環境',
+    last7: '近7天', notGenerated: '（尚未產生）', tournaments: n => n + '場賽事', players: n => n + '人',
+    updated: '更新', refreshedMsg: '已更新至最新資料', limitlessResults: 'Limitless 賽事結果', top4: '四強', entries: n => n + '筆',
+    tabShare: '使用率', tabWin: '勝率', tabExp: '預期勝率', tabMatrix: '矩陣', tabPrizes: '最新四強',
+    deckSearchPh: '搜尋牌組', clearSearch: '清除搜尋',
+    share: '使用率', winRate: '勝率', expWin: '環境預期勝率', expected: '預期', expWinShort: '預期勝率', ref: '參考',
+    rank: n => '第' + n + '名', back: '‹ 返回',
+    buildTab: '構築・替換', matchTab: '對局表',
+    noDecks: '找不到符合的牌組', tryOther: '請換個搜尋條件試試。',
+    record: (w, l, d) => `${w}勝 ${l}敗 ${d}和`,
+    countOf: (a, b) => `${a}筆 / 共${b}筆`, totalCount: b => `共${b}筆`,
+    loadFail: '無法載入資料',
+    loadFailSub: 'data/index.json 可能尚未產生，或連線失敗。',
+    reload: '重新載入', envNotGen: name => name + ' 尚未產生',
+    envNotGenSub: '此環境的統計資料尚未產生，請選擇其他環境。',
+    today: '今天', yesterday: '昨天',
+    noPrizes: '尚無最新四強', noPrizesSub: '昨天與今天的賽事結果統計完成後會顯示於此。',
+    cardsCount: n => n + '張',
+    addDeck: '新增牌組', none: '無', games: n => n + '場',
+    corner: '對手 →<br>自己 ↓', totalWin: '合計<br>勝率',
+    legend: '<br>斜線＋虛線框為未滿10場（參考值）。合計勝率為對顯示中其他牌組的總和。',
+    orMore: '%以上', range: (a, b) => `${a}%以上${b}%未滿`, under: n => '未滿' + n + '%',
+    repBuild: '代表牌表', adopt: '採用率', avg: '平均', inBuild: n => '構築內 ' + n + '張',
+    repListLabel: '從入圍牌表選擇', repBadge: '代表',
+    repLoading: '正在載入入圍牌表…',
+    repNone: '尚無入圍牌表清單，將於下次自動統計後顯示。',
+    repFail: '無法載入入圍牌表清單，請再開啟一次試試。',
+    buildWin: '牌表勝率', listsPrize: (l, pr) => `使用${l}・入圍${pr}`,
+    placingOf: (players, placing) => `${players}人中第${placing}名`,
+    energyPick: '選擇能量（1～3種）', reset: '還原', makeQr: '產生 QR Code',
+    candidates: '替換候選', cutCandidates: '移除候選', otherCards: '其他卡片',
+    cardSearchPh: '搜尋卡片', loadingCards: '正在載入卡片清單…',
+    noCards: '找不到符合的卡片', trainer: '訓練家', pokemon: '寶可夢',
+    byGames: '依場數', byWin: '依勝率', favored: '有利', unfavored: '不利', matchCount: n => n,
+    noMatchData: '沒有對局資料', close: '關閉', savePng: '儲存 PNG', qrLongPress: '長按 QR Code 也可儲存',
+    zoomLabel: name => '放大' + name, energyAlt: name => name + '能量',
+    decrease: '減少', increase: '增加', add: '新增',
+    qrError: name => `「${name}」尚未登錄 QR 編號，無法產生`,
+    mypage: '我的頁面', profile: '個人檔案', overallWin: '總勝率',
+    myDecks: '我的牌組', newDeck: '＋ 新增牌組', noMyDecks: '尚無牌組',
+    noMyDecksSub: '可從排行榜的☆、新增牌組，或構築畫面儲存。',
+    recordMatch: '記錄戰績', win: '勝', lose: '敗', draw: '和局',
+    opponent: '對手牌組', oppSearchPh: '搜尋對手牌組', other: '其他',
+    oppMemoPh: '對手牌組名稱（備註）', recorded: '已記錄',
+    deckNamePh: '牌組名稱', save: '儲存', saveToMy: '儲存至我的頁面',
+    edit: '編輯', deleteDeck: '刪除牌組', confirmDeleteDeck: '要刪除此牌組與其戰績嗎？',
+    matchupTable: '各對手對局', history: '對局紀錄', noMatches: '尚無對局紀錄',
+    settings: '設定', appVersion: '版本', language: '語言', darkMode: '深色模式', exportData: '匯出', importData: '匯入',
+    importConfirm: (d, m) => `將匯入${d}副牌組與${m}筆戰績，目前資料會被取代，確定嗎？`,
+    importFail: '無法匯入，請確認檔案。',
+    imported: '已匯入', needName: '請輸入牌組名稱',
+    needCards: '請至少加入1張卡片', deleteMatch: '刪除紀錄',
+    decksCount: n => '牌組 ' + n + '副', matchesCount: n => n + '場',
+    editDeck: '編輯牌組', newDeckTitle: '新增牌組', vs: 'vs',
+    savedDeck: '已儲存', total: '合計', cardsInDeck: '構築',
+    fav: '收藏', favOn: '已收藏',
+    favAdd: name => `將「${name}」加入收藏`,
+    favRemove: name => `取消收藏「${name}」`,
+    confirmFavRemove: (name, n) => `「${name}」有${n}筆戰績。取消收藏將刪除牌組與戰績，確定嗎？`,
+    exportImportNote: '牌組與戰績保存在此裝置中。更換裝置或瀏覽器前請先匯出，再於新裝置匯入即可延續使用。',
+    myBadge: '我的', envDecks: '主流牌組',
+    myMatrixNote: '<br>「我的」列與欄依自己的戰績計算。',
+    qrRegister: '從 QR 登錄',
+    qrScanNote: '讀取遊戲內的牌組 QR Code。可用相機讀取，或選擇螢幕截圖等圖片。',
+    qrCamera: '用相機讀取', qrStopCamera: '停止相機',
+    qrFromImage: '從圖片讀取', qrScanning: '請讓整個 QR Code 入鏡…',
+    qrLoading: '讀取中…', qrRescan: '重新讀取',
+    qrReadFail: '無法讀取 QR Code。請在明亮處讓整個 QR Code 大幅入鏡後再試一次。',
+    qrNotDeck: '此 QR Code 不是 Poké Pocket 的牌組 QR Code，請讀取牌組畫面的 QR Code。',
+    qrUnknownCard: nr => `卡片編號 ${nr} 尚未登錄，無法登錄此牌組，可能是新擴充包的卡片。`,
+    qrCameraFail: '無法使用相機。請確認相機權限，或改從圖片讀取。',
+    qrPreview: '讀取的牌組', qrDeckName: 'QR 牌組',
+    qrDuplicate: name => `相同構築的「${name}」已登錄。`,
+    qrDuplicateConfirm: name => `相同構築的「${name}」已登錄，仍要登錄為另一副牌組嗎？`,
+    counterSearch: '對策搜尋', counterTitle: '對策搜尋',
+    counterNote: '請選擇1～3個想擊敗的對手牌組',
+    counterPickPh: '搜尋對手牌組', counterSelected: '已選對手',
+    counterPrompt: '選擇對手後，會依勝率顯示對其強勢的牌組。',
+    counterAvg: '平均勝率', counterNoData: '無資料',
+    counterRemove: name => `移除「${name}」`,
+    helpLabel: '資料與用語說明', helpTitle: '資料與用語說明',
+    helpSections: [
+      ['關於資料', [
+        '每6小時自動統計 Limitless 賽事結果（2時・8時・14時・20時 JST）',
+        '牌組類型的分類依循 Limitless',
+        '使用者未滿10人的牌組不會顯示',
+      ]],
+      ['使用率', [
+        '該環境賽事參賽者中，使用該牌組者所占比例',
+      ]],
+      ['勝率', [
+        '勝 ÷（勝＋敗＋和）。和局也計入分母',
+      ]],
+      ['環境預期勝率', [
+        '將各對局勝率依對手牌組的使用率加權計算',
+        '越能擊敗經常遇到的牌組，數值越高',
+        '對局勝率為（勝＋1）÷（場數＋2），加入1勝1敗使其趨近50%。場數越少的對局越接近50%',
+        '鏡像對局以50%計算',
+      ]],
+      ['參考值', [
+        '使用者19人以下，或未滿30場的牌組會標示',
+        '資料較少，請勿照單全收該數字',
+      ]],
+      ['代表牌表', [
+        '依相同構築的入圍次數、賽事規模與勝率選出',
+        '點選▼可切換查看同一牌組的入圍牌表',
+      ]],
+      ['替換候選・移除候選', [
+        '替換候選為代表牌表中沒有的全部採用卡片。代表牌表為1張但平均1.5張以上的卡片也會混入',
+        '移除候選為採用率90%以下，或平均張數比代表牌表少0.5張以上的卡片',
+      ]],
+      ['對局矩陣', [
+        '◎65%以上、○55%以上65%未滿、△45%以上55%未滿、▲35%以上45%未滿、×未滿35%',
+        '未滿10場以斜線＋虛線顯示',
+        '最右欄為合計勝率',
+      ]],
+      ['對策搜尋', [
+        '從排行榜搜尋欄旁的「對策搜尋」，可選擇1～3個想擊敗的對手牌組',
+        '依對所有已選對手的勝率由高至低排列牌組。平均勝率為總勝場 ÷（勝＋敗），不含和局',
+        '排列時加入1勝1敗調整，避免場數過少的對局排名過高',
+        '未滿10場的對局以淡色標示為參考值。已選對手本身（鏡像對局）會從結果中排除',
+      ]],
+      ['我的頁面', [
+        '牌組與戰績保存在此裝置中',
+        '更換裝置前請先匯出',
+      ]],
+      ['加入主畫面', [
+        'iPhone（Safari）：分享按鈕 →「加入主畫面」',
+        'Android（Chrome）：選單（︙）→「新增至主畫面」',
+        '從主畫面開啟即可如 App 般使用',
+      ]],
+    ],
+  },
 };
-/* 環境（拡張）名の英語表記。コードも併記するので未訳でも識別できる */
-const ENV_EN = {
-  last7: 'Last 7 days', c2: 'Legend of the Silver Sea', c1: 'Dual Fusion',
-  b4b: 'High-Class Pack MEGA', b4a: 'Team Rocket Ambition', b4: 'Ruler of the Skies',
-  b3b: 'Miracle Days', b3a: 'Paradox Advance', b3: 'Wave Beat',
-  b2b: 'Shining Mega', b2a: 'Paldea Wonder', b2: 'Dream Parade',
-  b1a: 'Crimson Blaze', b1: 'Mega Rising',
-  a4b: 'Deluxe Pack: ex', a4a: 'Secluded Springs', a4: 'Wisdom of Sea and Sky',
-  a3b: 'Eevee Grove', a3a: 'Extradimensional Crisis', a3: 'Celestial Guardians',
-  a2b: 'Shining Revelry', a2a: 'Triumphant Light', a2: 'Space-Time Smackdown',
-  a1a: 'Mythical Island', a1: 'Genetic Apex',
+/* 環境（拡張）名の各言語表記。出典: flibustier/pokemon-tcg-pocket-database の sets.json
+   （英語名は PocketDecks の expansions.json とも一致を確認）。コードも併記する。 */
+const ENV_NAMES = {
+  "ja": { last7: "直近7日", c2: "銀海の伝説", c1: "デュアルフュージョン", b4b: "ハイクラスパックMEGA", b4a: "ロケット団の野望", b4: "天空の支配者", b3b: "ミラクルデイズ", b3a: "進撃パラドックス", b3: "波動ビート", b2b: "シャイニングメガ", b2a: "パルデアワンダー", b2: "夢幻パレード", b1a: "紅蓮ブレイズ", b1: "メガライジング", a4b: "ハイクラスパックex", a4a: "未知なる水域", a4: "空と海の導き", a3b: "イーブイガーデン", a3a: "異次元クライシス", a3: "双天の守護者", a2b: "シャイニングハイ", a2a: "超克の光", a2: "時空の激闘", a1a: "幻のいる島", a1: "最強の遺伝子" },
+  "en": { last7: "Last 7 days", c2: "Legend of the Silver Ocean", c1: "Dual Fusion", b4b: "Deluxe Pack: Mega", b4a: "Team Rocket’s Ambition", b4: "Ruler of the Skies", b3b: "Everyday Wonders", b3a: "Paradox Drive", b3: "Pulsing Aura", b2b: "Mega Shine", b2a: "Paldean Wonders", b2: "Fantastical Parade", b1a: "Crimson Blaze", b1: "Mega Rising", a4b: "Deluxe Pack: ex", a4a: "Secluded Springs", a4: "Wisdom of Sea and Sky", a3b: "Eevee Grove", a3a: "Extradimensional Crisis", a3: "Celestial Guardians", a2b: "Shining Revelry", a2a: "Triumphant Light", a2: "Space-Time Smackdown", a1a: "Mythical Island", a1: "Genetic Apex" },
+  "fr": { last7: "7 derniers jours", c2: "Légende des Océans d’Argent", c1: "Fusion Double", b4b: "Booster de Luxe Méga", b4a: "L’Ambition de la Team Rocket", b4: "Domination Céleste", b3b: "Jours Heureux", b3a: "Propulsion Paradoxe", b3: "Aura Palpitante", b2b: "Méga-Rayonnement", b2a: "Merveilles de Paldea", b2: "Parade Onirique", b1a: "Embrasement Écarlate", b1: "Méga-Ascension", a4b: "Booster de Luxe ex", a4a: "Source Secrète", a4: "Sagesse entre Ciel et Mer", a3b: "La Clairière d'Évoli", a3a: "Crise Interdimensionnelle", a3: "Gardiens Astraux", a2b: "Réjouissances Rayonnantes", a2a: "Lumière Triomphale", a2: "Choc Spatio-Temporel", a1a: "L'Île Fabuleuse", a1: "Puissance Génétique" },
+  "de": { last7: "Letzte 7 Tage", c2: "Legende des Silbernen Meeres", c1: "Duale Fusion", b4b: "Deluxepack: Mega", b4a: "Team Rockets Pläne", b4: "Herrscher der Lüfte", b3b: "Wunder des Alltags", b3a: "Paradoxansturm", b3: "Pulsierende Aura", b2b: "Mega-Schillern", b2a: "Wundervolles Paldea", b2: "Traumhafte Parade", b1a: "Feuerrote Flammen", b1: "Mega-Aufstieg", a4b: "Deluxepack-ex", a4a: "Verborgene Quelle", a4: "Weisheit von Meer und Himmel", a3b: "Evoli-Hain", a3a: "Dimensionale Krise", a3: "Hüter des Firmaments", a2b: "Glänzendes Festival", a2a: "Licht des Triumphs", a2: "Kollision von Raum und Zeit", a1a: "Mysteriöse Insel", a1: "Unschlagbare Gene" },
+  "es": { last7: "Últimos 7 días", c2: "La Leyenda del Mar Plateado", c1: "Fusión Dual", b4b: "Sobre Deluxe Mega", b4a: "La Ambición del Team Rocket", b4: "Dominador de los Cielos", b3b: "Maravillas Cotidianas", b3a: "Impulso Paradójico", b3: "Aura Pulsante", b2b: "Megavariocolor", b2a: "Encantos de Paldea", b2: "Desfile de Ensueño", b1a: "Fuego Carmesí", b1: "Megaascenso", a4b: "Sobre Deluxe ex", a4a: "Manantial Oculto", a4: "Saber Marino y Celeste", a3b: "Arboleda de Eevee", a3a: "Crisis Dimensional", a3: "Guardianes Celestiales", a2b: "Festival Brillante", a2a: "Luz Triunfal", a2: "Pugna Espaciotemporal", a1a: "La Isla Singular", a1: "Genes Formidables" },
+  "it": { last7: "Ultimi 7 giorni", c2: "La Leggenda del Mare Argentato", c1: "Fusione Duale", b4b: "Busta Deluxe Mega", b4a: "I Loschi Piani del Team Rocket", b4: "Sovrano dei Cieli", b3b: "Giorni Giocondi", b3a: "Assalto dei Paradossi", b3: "Aura Pulsante", b2b: "Mega Splendore", b2a: "Meraviglie di Paldea", b2: "Parata Fantasmagorica", b1a: "Fiamme Cremisi", b1: "Mega Ascesa", a4b: "Busta Deluxe ex", a4a: "Sorgenti Recondite", a4: "La Via del Cielo e del Mare", a3b: "Il Bosco di Eevee", a3a: "Crisi Ultradimensionale", a3: "Guardiani Astrali", a2b: "Tripudio Splendente", a2a: "Luce Trionfale", a2: "Scontro Spaziotemporale", a1a: "L'Isola Misteriosa", a1: "Geni Supremi" },
+  "pt": { last7: "Últimos 7 dias", c2: "Lenda do Oceano Prateado", c1: "Fusão Dupla", b4b: "Pacote Deluxe Mega", b4a: "Ambições da Equipe Rocket", b4: "Mestre dos Céus", b3b: "Encantos Cotidianos", b3a: "Impulso Paradoxal", b3: "Aura Pulsante", b2b: "Mega Brilho", b2a: "Maravilhas de Paldea", b2: "Desfile Onírico", b1a: "Chama Carmesim", b1: "Mega Ascensão", a4b: "Pacote Deluxe ex", a4a: "Nascentes Reclusas", a4: "Sabedoria dos Céus e Mares", a3b: "Bosque dos Eevee", a3a: "Crise Extradimensional", a3: "Guardiões Celestiais", a2b: "Festival Brilhante", a2a: "Luz Triunfante", a2: "Embate do Tempo e Espaço", a1a: "Ilha Mítica", a1: "Dominação Genética" },
+  "ko": { last7: "최근 7일", c2: "은빛 바다의 전설", c1: "듀얼 퓨전", b4b: "하이클래스팩 MEGA", b4a: "로켓단의 야망", b4: "천공의 지배자", b3b: "미라클 데이즈", b3a: "진격 패러독스", b3: "파동 비트", b2b: "샤이닝 메가", b2a: "팔데아 원더", b2: "몽환 퍼레이드", b1a: "홍련 블레이즈", b1: "메가라이징", a4b: "하이클래스팩 ex", a4a: "미지의 수역", a4: "하늘과 바다의 인도", a3b: "이브이 가든", a3a: "이차원 크라이시스", a3: "쌍천의 수호자", a2b: "샤이닝 하이", a2a: "초극의 빛", a2: "시공의 격투", a1a: "환상이 있는 섬", a1: "최강의 유전자" },
+  "zh-TW": { last7: "最近7天", c2: "銀海傳說", c1: "雙元融合", b4b: "高級擴充包 MEGA", b4a: "火箭隊的野心", b4: "天空主宰", b3b: "奇跡日常", b3a: "進擊悖謬", b3: "波導奏動", b2b: "超級異彩", b2a: "帕底亞驚奇", b2: "幻夢遊行", b1a: "紅蓮烈焰", b1: "超級崛起", a4b: "高級擴充包 ex", a4a: "未知水域", a4: "天與海的指引", a3b: "伊布花園", a3a: "異次元危機", a3: "雙天之守護者", a2b: "嗨放異彩", a2a: "超克之光", a2: "時空激鬥", a1a: "幻遊島", a1: "最強的基因" },
 };
+const ENV_EN = ENV_NAMES.en;
 function initialTheme() {
   try {
     const saved = localStorage.getItem('theme');
@@ -307,10 +1272,10 @@ function initialTheme() {
 }
 function initialLang() {
   try {
-    const q = new URLSearchParams(location.search).get('lang');
-    if (q === 'en' || q === 'ja') return q;
-    const saved = localStorage.getItem('lang');
-    if (saved === 'en' || saved === 'ja') return saved;
+    const q = normalizeLang(new URLSearchParams(location.search).get('lang'));
+    if (q) return q;
+    const saved = normalizeLang(localStorage.getItem('lang'));
+    if (saved) return saved;
   } catch (e) {}
   return 'ja';
 }
@@ -363,7 +1328,7 @@ const S = {
 };
 const cardRegistry = new Map(); // cardId -> card (拡大表示用)
 
-const APP_VERSION = 'v69';
+const APP_VERSION = 'v70';
 /* タブごとの縦スクロール位置（環境×タブ）。タブを切り替えて戻った時に復元する */
 const tabScrollPositions = new Map();
 /* スワイプ追従中は現在タブのDOMをステージへ移すため #main が空になり、
@@ -505,31 +1470,55 @@ if (typeof window !== 'undefined' && window.addEventListener) {
 const $ = sel => document.querySelector(sel);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct1 = v => (v == null || isNaN(v)) ? '—' : (Math.round(v * 10) / 10).toFixed(1) + '%';
-const num = v => (v ?? 0).toLocaleString(isEn() ? 'en-US' : 'ja-JP');
+const langInfo = () => LANGS.find(l => l.code === S.lang) || LANGS[0];
+const num = v => (v ?? 0).toLocaleString(langInfo().locale);
 function fmtDateTime(iso) {
   if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d)) return '';
-  return new Intl.DateTimeFormat(isEn() ? 'en-US' : 'ja-JP', {
+  return new Intl.DateTimeFormat(langInfo().locale, {
     timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric',
     hour: '2-digit', minute: '2-digit', hour12: false,
   }).format(d);
 }
 
 const isEn = () => S.lang === 'en';
-const t = key => (STR[S.lang] && STR[S.lang][key]) ?? STR.ja[key] ?? key;
+const t = key => (STR[S.lang] && STR[S.lang][key]) ?? STR.en[key] ?? STR.ja[key] ?? key;
+/* 多言語カード名辞書（日英以外）。言語を切り替えた時に遅延読み込みする。
+   未読み込み・未収録のカードは英語名にフォールバックする。 */
+let cardNamesI18n = null;       // { langs: [...], names: { 'A1-1': [...] } }
+let cardNamesI18nLoading = false;
+function loadCardNamesI18n() {
+  if (cardNamesI18n || cardNamesI18nLoading) return;
+  if (S.lang === 'ja' || S.lang === 'en') return;
+  cardNamesI18nLoading = true;
+  fetchJson('data/card-names-i18n.json')
+    .then(data => { cardNamesI18n = data; })
+    .catch(() => { cardNamesI18n = { langs: [], names: {} }; })
+    .finally(() => {
+      cardNamesI18nLoading = false;
+      render(); renderZoom(); renderHelp(); renderCounter(); updateSearchCount();
+    });
+}
 function cardName(card) {
   if (!card) return '';
-  return isEn() ? (card.nameEn || card.nameJp || '') : (card.nameJp || card.nameEn || '');
+  if (S.lang === 'ja') return card.nameJp || card.nameEn || '';
+  if (S.lang === 'en') return card.nameEn || card.nameJp || '';
+  if (cardNamesI18n && card.set && card.number != null) {
+    const idx = cardNamesI18n.langs.indexOf(S.lang);
+    const names = cardNamesI18n.names[card.set + '-' + card.number];
+    if (idx >= 0 && names && names[idx]) return names[idx];
+  }
+  return card.nameEn || card.nameJp || '';
 }
-/* デッキ名: 日本語は nameJp。英語は顔カード（メイン順）の nameEn を + でつなぐ。
+/* デッキ名: 日本語は nameJp。それ以外は顔カード（メイン順）の表示言語名を + でつなぐ。
    nameEn はLimitless表記順で主軸が後ろに来ることがあるため（例: ルギアex+カメックス）。
    構成数は日本語名の + の数に合わせる（単体デッキは1枚だけ）。 */
 function deckName(deck) {
   if (!deck) return '';
-  if (!isEn()) return deck.nameJp || deck.nameEn || '';
+  if (S.lang === 'ja') return deck.nameJp || deck.nameEn || '';
   const parts = deck.nameJp ? deck.nameJp.split('+').length : 1;
-  const face = (deck.face || []).slice(0, parts).map(c => c.nameEn).filter(Boolean);
+  const face = (deck.face || []).slice(0, parts).map(c => cardName(c)).filter(Boolean);
   if (face.length) return face.join(' + ');
   return deck.nameEn || deck.nameJp || '';
 }
@@ -538,10 +1527,15 @@ function deckNameEnOf(deck) {
   const face = (deck.face || []).slice(0, parts).map(c => c.nameEn).filter(Boolean);
   return face.length ? face.join(' + ') : (deck.nameEn || '');
 }
-function energyName(jp) { const e = energyByJp[jp]; return e ? (isEn() ? e.en : e.jp) : jp; }
+function energyName(jp) {
+  const e = energyByJp[jp];
+  if (!e) return jp;
+  return S.lang === 'ja' ? e.jp : (e.names[S.lang] || e.names.en);
+}
 function langBtnHtml() {
-  return `<button class="lang-btn" data-action="lang" aria-label="Language / 言語">` +
-    `<span class="${isEn() ? 'on' : ''}">EN</span><span class="sep">/</span><span class="${isEn() ? '' : 'on'}">JP</span></button>`;
+  const options = LANGS.map(l =>
+    `<option value="${l.code}" ${S.lang === l.code ? 'selected' : ''}>${esc(l.label)}</option>`).join('');
+  return `<select id="lang-select" class="lang-select" aria-label="${esc(t('language'))}">${options}</select>`;
 }
 function titleRowHtml() {
   return `<div class="title-row"><div class="app-title">${esc(t('title'))}</div>` +
@@ -563,6 +1557,15 @@ function goHome() {
   window.scrollTo(0, 0);
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => window.scrollTo(0, 0));
 }
+function setLang(lang) {
+  const next = normalizeLang(lang);
+  if (!next || next === S.lang) return;
+  S.lang = next;
+  try { localStorage.setItem('lang', S.lang); } catch (e) {}
+  applyLang();
+  loadCardNamesI18n();
+  render(); renderZoom(); renderHelp(); renderCounter(); updateSearchCount();
+}
 function applyLang() {
   try {
     document.documentElement.lang = S.lang;
@@ -582,8 +1585,20 @@ function applyTheme() {
 function normalizeSearch(s) {
   return String(s ?? '')
     .replace(/[\u3041-\u3096]/g, ch => String.fromCharCode(ch.charCodeAt(0) + 0x60))
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/[\s・+＋\-ー]/g, '');
+    .replace(/[\s・+＋\-ー'’]/g, '');
+}
+/* 検索対象: 日英名に加えて表示言語のデッキ名・顔カード名も含める */
+function deckSearchHay(deck) {
+  return [deck.nameJp, deck.nameEn, deckName(deck),
+    ...(deck.face || []).flatMap(c => [c.nameJp, c.nameEn, cardName(c)])]
+    .map(normalizeSearch).join('|');
+}
+function cardSearchMatch(card, q) {
+  return normalizeSearch(card.nameJp).includes(q)
+    || normalizeSearch(card.nameEn).includes(q)
+    || normalizeSearch(cardName(card)).includes(q);
 }
 function cardId(card) {
   if (card.set && card.number != null) return card.set + '-' + card.number;
@@ -597,10 +1612,12 @@ function registerCard(card) {
 }
 function cardImgHtml(card, cls, zoomable) {
   const id = registerCard(card);
-  const primary = isEn() ? card.imageEn : card.imageJp;
-  const secondary = isEn() ? card.imageJp : card.imageEn;
-  const src = primary || secondary || '';
-  const fb = (primary && secondary) ? secondary : '';
+  const localized = (card.set && card.number != null)
+    ? `https://game.pokemontcgpocket.app/${langInfo().img}/tcgp/${card.set}/${String(card.number).padStart(3, '0')}/low.webp`
+    : '';
+  const candidates = [...new Set([localized, card.imageJp, card.imageEn].filter(Boolean))];
+  const src = candidates[0] || '';
+  const fb = candidates.slice(1).join('|');
   const inner = src
     ? `<img src="${esc(src)}" ${fb ? `data-fallback="${esc(fb)}"` : ''} data-name="${esc(cardName(card))}" alt="${esc(cardName(card))}" loading="lazy" onload="this.classList.add('loaded')">`
     : `<div class="card-tile">${esc(cardName(card) || '?')}</div>`;
@@ -717,6 +1734,7 @@ async function refreshData() {
   saveTabScroll(); saveDetailScroll();
   S.loading = true; render();
   S.catalog = null;
+  cardNamesI18n = null; loadCardNamesI18n();
   S.snapshots.clear();
   S.prizeBuilds.clear();
   S.repListOpen = false;
@@ -842,7 +1860,8 @@ const RANK_TABS = [
 ];
 function currentEnv() { return (S.index?.environments || []).find(e => e.current); }
 function envLabel(e) {
-  const base = isEn() ? (ENV_EN[e.key] || e.label) : e.label;
+  const base = (ENV_NAMES[S.lang] && ENV_NAMES[S.lang][e.key])
+    || ENV_NAMES.en[e.key] || e.label;
   return base + (e.code ? ' ' + e.code : '');
 }
 
@@ -929,9 +1948,7 @@ function filteredDecks() {
   const q = normalizeSearch(S.query);
   if (!q) return list.map((d, i) => ({ deck: d, rank: i + 1 }));
   return list.map((d, i) => ({ deck: d, rank: i + 1 })).filter(({ deck }) => {
-    const hay = [deck.nameJp, deck.nameEn, ...(deck.face || []).flatMap(c => [c.nameJp, c.nameEn])]
-      .map(normalizeSearch).join('|');
-    return hay.includes(q);
+    return deckSearchHay(deck).includes(q);
   });
 }
 function rankingHtml() {
@@ -1283,7 +2300,7 @@ function stepperHtml(deck, card) {
 function adoptLine(card) {
   const parts = [];
   if (card.adoptPct != null) parts.push(t('adopt') + ' ' + pct1(card.adoptPct));
-  if (card.avg != null) parts.push(t('avg') + ' ' + (Math.round(card.avg * 10) / 10) + (isEn() ? '' : '枚'));
+  if (card.avg != null) parts.push(t('avg') + ' ' + (Math.round(card.avg * 10) / 10) + ({ ja: '枚', ko: '장', 'zh-TW': '張' }[S.lang] || ''));
   return parts.length ? `<div class="adopt">${parts.join('<br>')}</div>` : '';
 }
 function buildHtml(deck) {
@@ -1327,7 +2344,7 @@ function buildBarHtml(deck, build) {
     <div class="energy-pick" role="group" aria-label="${esc(t('energyPick'))}">`;
   for (const e of ENERGY) {
     h += `<button class="${build.energy.has(e.jp) ? 'on' : ''}" data-action="energy" data-jp="${e.jp}" aria-pressed="${build.energy.has(e.jp)}">
-      <img src="assets/energy-${e.file}.png" alt="">${esc(isEn() ? e.en : e.jp)}</button>`;
+      <img src="assets/energy-${e.file}.png" alt="">${esc(energyName(e.jp))}</button>`;
   }
   h += `</div></div><div class="build-actions three">
     <button class="btn" data-action="reset-build">${esc(t('reset'))}</button>
@@ -1356,7 +2373,7 @@ function candidatesHtml(deck, build) {
     h += `<div class="section"><h2>${esc(t('candidates'))}</h2>`;
     for (const c of others) {
       registerCard(c);
-      const sub = [c.adoptPct != null ? t('adopt') + ' ' + pct1(c.adoptPct) : '', c.avg != null ? t('avg') + ' ' + (Math.round(c.avg * 10) / 10) + (isEn() ? '' : '枚') : ''].filter(Boolean).join(' ・ ');
+      const sub = [c.adoptPct != null ? t('adopt') + ' ' + pct1(c.adoptPct) : '', c.avg != null ? t('avg') + ' ' + (Math.round(c.avg * 10) / 10) + ({ ja: '枚', ko: '장', 'zh-TW': '張' }[S.lang] || '') : ''].filter(Boolean).join(' ・ ');
       h += candRowHtml(deck, c, sub);
     }
     h += '</div>';
@@ -1366,7 +2383,7 @@ function candidatesHtml(deck, build) {
     h += `<div class="section"><h2>${esc(t('cutCandidates'))}</h2>`;
     for (const c of cut) {
       registerCard(c);
-      const sub = [c.adoptPct != null ? t('adopt') + ' ' + pct1(c.adoptPct) : '', c.avg != null ? t('avg') + ' ' + (Math.round(c.avg * 10) / 10) + (isEn() ? '' : '枚') : ''].filter(Boolean).join(' ・ ');
+      const sub = [c.adoptPct != null ? t('adopt') + ' ' + pct1(c.adoptPct) : '', c.avg != null ? t('avg') + ' ' + (Math.round(c.avg * 10) / 10) + ({ ja: '枚', ko: '장', 'zh-TW': '張' }[S.lang] || '') : ''].filter(Boolean).join(' ・ ');
       // 抜く候補は構築内なら − で減らせる
       const entry = build.cards.get(cardId(c));
       const count = entry ? entry.count : 0;
@@ -1398,8 +2415,7 @@ function renderCandResults() {
     loadCatalog();
     return;
   }
-  const hits = S.catalog.filter(c =>
-    normalizeSearch(c.nameJp).includes(q) || normalizeSearch(c.nameEn).includes(q)).slice(0, 30);
+  const hits = S.catalog.filter(c => cardSearchMatch(c, q)).slice(0, 30);
   if (!hits.length) { el.innerHTML = `<div class="note">${esc(t('noCards'))}</div>`; return; }
   el.innerHTML = hits.map(c => {
     registerCard(c);
@@ -1530,7 +2546,15 @@ function myFaceCards(deck) {
 function myFaceHtml(deck) { return faceHtml({ face: myFaceCards(deck) }, false); }
 function oppDisplayName(m) {
   if (m.oppKey === '__other__') return m.memo || t('other');
-  return isEn() ? (m.oppNameEn || m.oppNameJp || t('other')) : (m.oppNameJp || m.oppNameEn || t('other'));
+  const deck = S.snap?._byKey.get(m.oppKey);
+  if (deck) return deckName(deck);
+  if ((m.oppFace || []).length) {
+    const parts = m.oppNameJp ? m.oppNameJp.split('+').length : 1;
+    const face = m.oppFace.slice(0, parts).map(c => cardName(c)).filter(Boolean);
+    if (face.length && S.lang !== 'ja') return face.join(' + ');
+  }
+  return S.lang === 'ja' ? (m.oppNameJp || m.oppNameEn || t('other'))
+    : (m.oppNameEn || m.oppNameJp || t('other'));
 }
 function flashHtml() {
   return S.myFlash ? `<div class="my-flash">${esc(S.myFlash)}</div>` : '';
@@ -1540,11 +2564,7 @@ function flashHtml() {
 function oppCandidates() {
   const decks = S.snap ? S.snap._sorted.share : [];
   const q = normalizeSearch(S.oppQuery);
-  const list = !q ? decks : decks.filter(d => {
-    const hay = [d.nameJp, d.nameEn, ...(d.face || []).flatMap(c => [c.nameJp, c.nameEn])]
-      .map(normalizeSearch).join('|');
-    return hay.includes(q);
-  });
+  const list = !q ? decks : decks.filter(d => deckSearchHay(d).includes(q));
   return list.slice(0, 30);
 }
 function oppListHtml() {
@@ -1565,7 +2585,7 @@ function recordSectionHtml(fixedDeckId) {
       `<button class="my-chip ${d.id === deckId ? 'on' : ''}" data-action="record-deck" data-key="${esc(d.id)}">${myBadgeHtml()}${esc(d.name)}</button>`).join('') + '</div>';
   }
   const selName = S.oppSel.key === '__other__' ? t('other')
-    : (isEn() ? (S.oppSel.nameEn || S.oppSel.nameJp) : (S.oppSel.nameJp || S.oppSel.nameEn));
+    : deckName({ nameJp: S.oppSel.nameJp, nameEn: S.oppSel.nameEn, face: S.oppSel.face });
   h += `<div class="opp-label">${esc(t('opponent'))}：<b>${esc(selName)}</b></div>`;
   h += `<div class="search-box"><input id="opp-search" type="search" placeholder="${esc(t('oppSearchPh'))}" value="${esc(S.oppQuery)}" autocomplete="off"></div>`;
   h += `<div id="opp-list">${S.oppOpen ? oppListHtml() : ''}</div>`;
@@ -1763,7 +2783,7 @@ function myEditBarHtml() {
     <div class="energy-pick" role="group" aria-label="${esc(t('energyPick'))}">`;
   for (const e of ENERGY) {
     h += `<button class="${S.myEdit.energy.has(e.jp) ? 'on' : ''}" data-action="my-energy" data-jp="${e.jp}" aria-pressed="${S.myEdit.energy.has(e.jp)}">
-      <img src="assets/energy-${e.file}.png" alt="">${esc(isEn() ? e.en : e.jp)}</button>`;
+      <img src="assets/energy-${e.file}.png" alt="">${esc(energyName(e.jp))}</button>`;
   }
   h += `</div></div><div class="build-actions">
     <button class="btn primary" data-action="my-editor-save">${esc(t('save'))}</button>
@@ -1789,8 +2809,7 @@ function renderMyCandResults() {
   const q = normalizeSearch(S.myEdit.query);
   if (!q) { el.innerHTML = ''; return; }
   if (!S.catalog) { el.innerHTML = `<div class="note">${esc(t('loadingCards'))}</div>`; loadCatalog(); return; }
-  const hits = S.catalog.filter(c =>
-    normalizeSearch(c.nameJp).includes(q) || normalizeSearch(c.nameEn).includes(q)).slice(0, 30);
+  const hits = S.catalog.filter(c => cardSearchMatch(c, q)).slice(0, 30);
   if (!hits.length) { el.innerHTML = `<div class="note">${esc(t('noCards'))}</div>`; return; }
   el.innerHTML = hits.map(c => {
     registerCard(c);
@@ -2222,7 +3241,25 @@ function saveQrDeck() {
 
 
 /* ---------------- zoom ---------------- */
-const PACK_NAMES = { C2:'銀海の伝説', C1:'デュアルフュージョン', B4b:'ハイクラスパックMEGA', B4a:'ロケット団の野望', B4:'天空の支配者', B3b:'ミラクルデイズ', B3a:'進撃パラドックス', B3:'波動ビート', B2b:'シャイニングメガ', B2a:'パルデアワンダー', B2:'夢幻パレード', B1a:'紅蓮ブレイズ', B1:'メガライジング', A4b:'ハイクラスパックex', A4a:'未知なる水域', A4:'空と海の導き', A3b:'イーブイガーデン', A3a:'異次元クライシス', A3:'双天の守護者', A2b:'シャイニングハイ', A2a:'超克の光', A2:'時空の激闘', A1a:'幻想のいる島', A1:'最強の遺伝子', 'P-A':'プロモパックA', 'P-B':'プロモパックB', 'P-C':'プロモパックC' };
+/* 排出パック名（拡大表示用）。出典は ENV_NAMES と同じ sets.json（日本語のプロモ表記のみ従来通り） */
+const PACK_NAMES = {
+  "ja": { "C2": "銀海の伝説", "C1": "デュアルフュージョン", "B4b": "ハイクラスパックMEGA", "B4a": "ロケット団の野望", "B4": "天空の支配者", "B3b": "ミラクルデイズ", "B3a": "進撃パラドックス", "B3": "波動ビート", "B2b": "シャイニングメガ", "B2a": "パルデアワンダー", "B2": "夢幻パレード", "B1a": "紅蓮ブレイズ", "B1": "メガライジング", "A4b": "ハイクラスパックex", "A4a": "未知なる水域", "A4": "空と海の導き", "A3b": "イーブイガーデン", "A3a": "異次元クライシス", "A3": "双天の守護者", "A2b": "シャイニングハイ", "A2a": "超克の光", "A2": "時空の激闘", "A1a": "幻のいる島", "A1": "最強の遺伝子", "P-A": "プロモパックA", "P-B": "プロモパックB", "P-C": "プロモパックC", "SP1": "はじまりのパートナー" },
+  "en": { "C2": "Legend of the Silver Ocean", "C1": "Dual Fusion", "B4b": "Deluxe Pack: Mega", "B4a": "Team Rocket’s Ambition", "B4": "Ruler of the Skies", "B3b": "Everyday Wonders", "B3a": "Paradox Drive", "B3": "Pulsing Aura", "B2b": "Mega Shine", "B2a": "Paldean Wonders", "B2": "Fantastical Parade", "B1a": "Crimson Blaze", "B1": "Mega Rising", "A4b": "Deluxe Pack: ex", "A4a": "Secluded Springs", "A4": "Wisdom of Sea and Sky", "A3b": "Eevee Grove", "A3a": "Extradimensional Crisis", "A3": "Celestial Guardians", "A2b": "Shining Revelry", "A2a": "Triumphant Light", "A2": "Space-Time Smackdown", "A1a": "Mythical Island", "A1": "Genetic Apex", "P-A": "Promo A", "P-B": "Promo B", "P-C": "Promo C", "SP1": "Special Pack: First Partners" },
+  "fr": { "C2": "Légende des Océans d’Argent", "C1": "Fusion Double", "B4b": "Booster de Luxe Méga", "B4a": "L’Ambition de la Team Rocket", "B4": "Domination Céleste", "B3b": "Jours Heureux", "B3a": "Propulsion Paradoxe", "B3": "Aura Palpitante", "B2b": "Méga-Rayonnement", "B2a": "Merveilles de Paldea", "B2": "Parade Onirique", "B1a": "Embrasement Écarlate", "B1": "Méga-Ascension", "A4b": "Booster de Luxe ex", "A4a": "Source Secrète", "A4": "Sagesse entre Ciel et Mer", "A3b": "La Clairière d'Évoli", "A3a": "Crise Interdimensionnelle", "A3": "Gardiens Astraux", "A2b": "Réjouissances Rayonnantes", "A2a": "Lumière Triomphale", "A2": "Choc Spatio-Temporel", "A1a": "L'Île Fabuleuse", "A1": "Puissance Génétique", "P-A": "Promo-A", "P-B": "Promo-B", "P-C": "Promo-C", "SP1": "Premiers Partenaires" },
+  "de": { "C2": "Legende des Silbernen Meeres", "C1": "Duale Fusion", "B4b": "Deluxepack: Mega", "B4a": "Team Rockets Pläne", "B4": "Herrscher der Lüfte", "B3b": "Wunder des Alltags", "B3a": "Paradoxansturm", "B3": "Pulsierende Aura", "B2b": "Mega-Schillern", "B2a": "Wundervolles Paldea", "B2": "Traumhafte Parade", "B1a": "Feuerrote Flammen", "B1": "Mega-Aufstieg", "A4b": "Deluxepack-ex", "A4a": "Verborgene Quelle", "A4": "Weisheit von Meer und Himmel", "A3b": "Evoli-Hain", "A3a": "Dimensionale Krise", "A3": "Hüter des Firmaments", "A2b": "Glänzendes Festival", "A2a": "Licht des Triumphs", "A2": "Kollision von Raum und Zeit", "A1a": "Mysteriöse Insel", "A1": "Unschlagbare Gene", "P-A": "PROMO-A", "P-B": "PROMO-B", "P-C": "PROMO-C", "SP1": "Erste Partner" },
+  "es": { "C2": "La Leyenda del Mar Plateado", "C1": "Fusión Dual", "B4b": "Sobre Deluxe Mega", "B4a": "La Ambición del Team Rocket", "B4": "Dominador de los Cielos", "B3b": "Maravillas Cotidianas", "B3a": "Impulso Paradójico", "B3": "Aura Pulsante", "B2b": "Megavariocolor", "B2a": "Encantos de Paldea", "B2": "Desfile de Ensueño", "B1a": "Fuego Carmesí", "B1": "Megaascenso", "A4b": "Sobre Deluxe ex", "A4a": "Manantial Oculto", "A4": "Saber Marino y Celeste", "A3b": "Arboleda de Eevee", "A3a": "Crisis Dimensional", "A3": "Guardianes Celestiales", "A2b": "Festival Brillante", "A2a": "Luz Triunfal", "A2": "Pugna Espaciotemporal", "A1a": "La Isla Singular", "A1": "Genes Formidables", "P-A": "Promo-A", "P-B": "Promo-B", "P-C": "Promo-C", "SP1": "Primeros Compañeros" },
+  "it": { "C2": "La Leggenda del Mare Argentato", "C1": "Fusione Duale", "B4b": "Busta Deluxe Mega", "B4a": "I Loschi Piani del Team Rocket", "B4": "Sovrano dei Cieli", "B3b": "Giorni Giocondi", "B3a": "Assalto dei Paradossi", "B3": "Aura Pulsante", "B2b": "Mega Splendore", "B2a": "Meraviglie di Paldea", "B2": "Parata Fantasmagorica", "B1a": "Fiamme Cremisi", "B1": "Mega Ascesa", "A4b": "Busta Deluxe ex", "A4a": "Sorgenti Recondite", "A4": "La Via del Cielo e del Mare", "A3b": "Il Bosco di Eevee", "A3a": "Crisi Ultradimensionale", "A3": "Guardiani Astrali", "A2b": "Tripudio Splendente", "A2a": "Luce Trionfale", "A2": "Scontro Spaziotemporale", "A1a": "L'Isola Misteriosa", "A1": "Geni Supremi", "P-A": "Promo-A", "P-B": "Promo-B", "P-C": "Promo-C", "SP1": "Primi Amici" },
+  "pt": { "C2": "Lenda do Oceano Prateado", "C1": "Fusão Dupla", "B4b": "Pacote Deluxe Mega", "B4a": "Ambições da Equipe Rocket", "B4": "Mestre dos Céus", "B3b": "Encantos Cotidianos", "B3a": "Impulso Paradoxal", "B3": "Aura Pulsante", "B2b": "Mega Brilho", "B2a": "Maravilhas de Paldea", "B2": "Desfile Onírico", "B1a": "Chama Carmesim", "B1": "Mega Ascensão", "A4b": "Pacote Deluxe ex", "A4a": "Nascentes Reclusas", "A4": "Sabedoria dos Céus e Mares", "A3b": "Bosque dos Eevee", "A3a": "Crise Extradimensional", "A3": "Guardiões Celestiais", "A2b": "Festival Brilhante", "A2a": "Luz Triunfante", "A2": "Embate do Tempo e Espaço", "A1a": "Ilha Mítica", "A1": "Dominação Genética", "P-A": "Promo-A", "P-B": "Promo-B", "P-C": "Promo-C", "SP1": "Parceiros Iniciais" },
+  "ko": { "C2": "은빛 바다의 전설", "C1": "듀얼 퓨전", "B4b": "하이클래스팩 MEGA", "B4a": "로켓단의 야망", "B4": "천공의 지배자", "B3b": "미라클 데이즈", "B3a": "진격 패러독스", "B3": "파동 비트", "B2b": "샤이닝 메가", "B2a": "팔데아 원더", "B2": "몽환 퍼레이드", "B1a": "홍련 블레이즈", "B1": "메가라이징", "A4b": "하이클래스팩 ex", "A4a": "미지의 수역", "A4": "하늘과 바다의 인도", "A3b": "이브이 가든", "A3a": "이차원 크라이시스", "A3": "쌍천의 수호자", "A2b": "샤이닝 하이", "A2a": "초극의 빛", "A2": "시공의 격투", "A1a": "환상이 있는 섬", "A1": "최강의 유전자", "P-A": "PROMO-A", "P-B": "PROMO-B", "P-C": "PROMO-C", "SP1": "첫 파트너" },
+  "zh-TW": { "C2": "銀海傳說", "C1": "雙元融合", "B4b": "高級擴充包 MEGA", "B4a": "火箭隊的野心", "B4": "天空主宰", "B3b": "奇跡日常", "B3a": "進擊悖謬", "B3": "波導奏動", "B2b": "超級異彩", "B2a": "帕底亞驚奇", "B2": "幻夢遊行", "B1a": "紅蓮烈焰", "B1": "超級崛起", "A4b": "高級擴充包 ex", "A4a": "未知水域", "A4": "天與海的指引", "A3b": "伊布花園", "A3a": "異次元危機", "A3": "雙天之守護者", "A2b": "嗨放異彩", "A2a": "超克之光", "A2": "時空激鬥", "A1a": "幻遊島", "A1": "最強的基因", "P-A": "PROMO-A", "P-B": "PROMO-B", "P-C": "PROMO-C", "SP1": "最初的夥伴" },
+};
+function packName(set) {
+  return (PACK_NAMES[S.lang] && PACK_NAMES[S.lang][set]) || PACK_NAMES.en[set] || '';
+}
+function zoomSubName(card) {
+  const sub = S.lang === 'en' ? (card.nameJp || '') : (card.nameEn || '');
+  return sub && sub !== cardName(card) ? sub : '';
+}
 function renderZoom() {
   const el = $('#zoom');
   if (!S.zoom) { el.hidden = true; el.innerHTML = ''; return; }
@@ -2234,7 +3271,7 @@ function renderZoom() {
   el.innerHTML = `<div class="zoom-box">
     ${cardImgHtml(card, '', false)}
     <div class="zoom-name">${esc(cardName(card))}</div>
-    <div class="zoom-sub">${esc(isEn() ? (card.nameJp || '') : (card.nameEn || ''))}${card.set && card.number != null ? ' ・ ' + esc(card.set) + '-' + esc(card.number) : ''}${card.set && PACK_NAMES[card.set] ? ' ・ ' + esc(PACK_NAMES[card.set]) : ''}${card.adoptPct != null ? ' ・ ' + t('adopt') + ' ' + pct1(card.adoptPct) : ''}</div>
+    <div class="zoom-sub">${esc(zoomSubName(card))}${card.set && card.number != null ? ' ・ ' + esc(card.set) + '-' + esc(card.number) : ''}${card.set && packName(card.set) ? ' ・ ' + esc(packName(card.set)) : ''}${card.adoptPct != null ? ' ・ ' + t('adopt') + ' ' + pct1(card.adoptPct) : ''}</div>
     ${zoomStepper}
     <br><button class="zoom-close" data-action="close-zoom">${esc(t('close'))}</button>
   </div>`;
@@ -2287,9 +3324,7 @@ function counterPickListHtml() {
   const q = normalizeSearch(S.counterQuery);
   const decks = [...(S.snap._sorted.share || [])].filter(deck => {
     if (!q) return true;
-    const hay = [deck.nameJp, deck.nameEn, ...(deck.face || []).flatMap(c => [c.nameJp, c.nameEn])]
-      .map(normalizeSearch).join('|');
-    return hay.includes(q);
+    return deckSearchHay(deck).includes(q);
   });
   if (!decks.length) return `<div class="note">${esc(t('noDecks'))}</div>`;
   return decks.map(deck => {
@@ -2817,11 +3852,7 @@ document.addEventListener('click', e => {
       renderCounter();
       break;
     }
-    case 'lang':
-      S.lang = isEn() ? 'ja' : 'en';
-      try { localStorage.setItem('lang', S.lang); } catch (e) {}
-      applyLang(); render(); renderZoom(); renderHelp(); renderCounter(); updateSearchCount();
-      break;
+    case 'lang': break; // 言語選択は #lang-select の change で処理する
     case 'tab': switchRankTab(actEl.dataset.key); break;
     case 'prize-toggle': {
       const id = actEl.dataset.key;
@@ -3040,6 +4071,7 @@ document.addEventListener('change', e => {
     importMy(e.target.files[0]);
     e.target.value = '';
   }
+  if (e.target.id === 'lang-select') setLang(e.target.value);
   if (e.target.id === 'past-select' && e.target.value) selectEnv(e.target.value);
   if (e.target.id === 'matrix-extra-select') { S.matrixExtra = e.target.value; S.matrixSel = null; $('#main').innerHTML = rankingHtml(); }
 });
@@ -3050,11 +4082,16 @@ document.addEventListener('focusin', e => {
     if (el) el.innerHTML = oppListHtml();
   }
 });
-/* 画像フォールバック: imageJp → imageEn → 名前タイル */
+/* 画像フォールバック: 表示言語版 → 日本語版 → 英語版 → 名前タイル */
 document.addEventListener('error', e => {
   const img = e.target;
   if (!(img instanceof HTMLImageElement)) return;
-  if (img.dataset.fallback) { img.src = img.dataset.fallback; delete img.dataset.fallback; return; }
+  if (img.dataset.fallback) {
+    const [next, ...rest] = img.dataset.fallback.split('|');
+    if (rest.length) img.dataset.fallback = rest.join('|'); else delete img.dataset.fallback;
+    img.src = next;
+    return;
+  }
   const tile = document.createElement('div');
   tile.className = 'card-tile';
   tile.textContent = img.dataset.name || img.alt || '?';
@@ -3354,6 +4391,7 @@ function qrEncode(text) {
 
 /* ---------------- init ---------------- */
 async function init() {
+  loadCardNamesI18n();
   render();
   await loadIndex(false);
   historyReady = true;
